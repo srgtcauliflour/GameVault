@@ -3,3 +3,6 @@ Baseline source paths restored (functional reconstruction, not byte-identical ar
 
 ## v0.4
 Previous CI completed successfully. Added HTTP inventory endpoint, selective pull worker, actual observed replica deficit reporting, and real loopback HTTP integration test. Discovery, signed identities, authenticated inventories, safe eviction and full-quota corrupt replacement remain outstanding. New CI not yet verified. No public deployment.
+
+## v0.5
+v0.4 push CI success. Added opt-in IPv4 UDP LAN discovery, bounded registry, expiry, source-address-derived URLs, and combined node server/replication CLI. Registry tests added; real broadcast and latest CI not yet verified. UUID identities remain unauthenticated. Next: signed identity and inventory, full-quota repair, secure transport, internet discovery and safe replica rebalancing.

@@ -18,3 +18,6 @@ Run the server on each node and in another terminal run:
     python network.py --root node-b --quota 1073741824 --replicas 5 http://127.0.0.1:8080
 
 Each cycle exchanges verified local inventories, imports ledger records, plans assignments and fetches only assigned chunks. No automatic deletion. Remote inventory claims are not authenticated. Explicit trusted URLs only. Use the same quota for both processes sharing a root.
+
+## LAN discovery (v0.5 experimental)
+On each trusted LAN machine run `python node.py --root data --host 0.0.0.0 --port 8080 --discover-lan`. UDP 45871 broadcasts every 15 seconds; peers expire after 90 seconds. Manual peer URLs remain supported. The combined process shares one quota. Discovery is opt-in, unauthenticated and IPv4 LAN only; never use on hostile networks or expose to the internet. No automatic eviction.
