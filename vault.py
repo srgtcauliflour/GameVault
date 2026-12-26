@@ -1,0 +1,110 @@
+import hashlib,json,sqlite3,os,time,urllib.request, argparse
+from pathlib import Path
+from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
+from urllib.parse import urlparse,unquote
+CHUNK=1024*1024
+H=lambda b:hashlib.sha256(b).hexdigest()
+def canonical(x):return json.dumps(x,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()
+def digest(x):return H(canonical(x))
+def valid_hash(x):return isinstance(x,str) and len(x)==64 and all(c in '0123456789abcdef' for c in x)
+class Vault:
+ def __init__(self,root,quota=10*1024**3):
+  self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True);self.chunks=self.root/'chunks';self.chunks.mkdir(exist_ok=True);self.quota=quota;self.db=self.root/'ledger.sqlite'
+  with self.conn() as c:c.execute('CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, body TEXT NOT NULL)')
+ def conn(self):return sqlite3.connect(self.db,timeout=30)
+ def records(self):
+  with self.conn() as c:return [json.loads(r[0]) for r in c.execute('SELECT body FROM records ORDER BY id')]
+ def put(self,h,b):
+  if not valid_hash(h) or H(b)!=h or not 0<len(b)<=CHUNK:raise ValueError('invalid chunk')
+  p=self.chunks/h
+  if p.exists() and H(p.read_bytes())==h:return
+  import fcntl,tempfile
+  with open(self.root/'storage.lock','a') as lock:
+   fcntl.flock(lock,fcntl.LOCK_EX)
+   if p.exists() and H(p.read_bytes())==h:return
+   used=sum(f.stat().st_size for f in self.chunks.iterdir() if valid_hash(f.name))
+   if used-(p.stat().st_size if p.exists() else 0)+len(b)>self.quota:raise ValueError('quota exceeded')
+   with tempfile.NamedTemporaryFile(dir=self.chunks,delete=False) as f:f.write(b);tmp=f.name
+   os.replace(tmp,p)
+ def get(self,h):
+  if not valid_hash(h):raise ValueError('invalid hash')
+  b=(self.chunks/h).read_bytes()
+  if H(b)!=h:raise ValueError('corrupt chunk')
+  return b
+ def accept(self,r):
+  if set(r)!= {'id','version','parents','game','file','rights'}:raise ValueError('record fields')
+  body={k:v for k,v in r.items() if k!='id'}
+  if r['id']!=digest(body) or r['version']!=1:raise ValueError('record hash/version')
+  p=r['parents'];g=r['game'];f=r['file']
+  if not isinstance(p,list) or len(p)>1024 or p!=sorted(set(p)) or not all(map(valid_hash,p)):raise ValueError('parents')
+  if set(g)!= {'title','platform','region','revision'} or not all(isinstance(v,str) and 0<len(v)<=256 for v in g.values()):raise ValueError('metadata')
+  if r['rights'] not in ('public-domain','open-license','authorized'):raise ValueError('rights')
+  if set(f)!= {'sha256','size','chunks'} or not valid_hash(f['sha256']) or type(f['size'])!=int or f['size']<1 or not isinstance(f['chunks'],list) or len(f['chunks'])!=(f['size']+CHUNK-1)//CHUNK or not all(map(valid_hash,f['chunks'])):raise ValueError('manifest')
+  with self.conn() as c:
+   for parent in p:
+    if not c.execute('SELECT 1 FROM records WHERE id=?',(parent,)).fetchone():raise ValueError('missing parent')
+   c.execute('INSERT OR IGNORE INTO records VALUES (?,?)',(r['id'],canonical(r).decode()))
+ def heads(self):
+  rs=self.records();return sorted({r['id'] for r in rs}-{p for r in rs for p in r['parents']})
+ def add(self,path,game,rights):
+  hashes=[];sha=hashlib.sha256();size=0
+  with open(path,'rb') as f:
+   while b:=f.read(CHUNK):sha.update(b);size+=len(b);h=H(b);self.put(h,b);hashes.append(h)
+  for r in self.records():
+   if r['file']['sha256']==sha.hexdigest() and r['game']==game:return r
+  body=dict(version=1,parents=self.heads(),game=game,file=dict(sha256=sha.hexdigest(),size=size,chunks=hashes),rights=rights);r=dict(body,id=digest(body));self.accept(r);return r
+ def restore(self,r,path):
+  sha=hashlib.sha256();size=0;tmp=Path(str(path)+'.partial')
+  try:
+   with tmp.open('wb') as f:
+    for h in r['file']['chunks']:
+     b=self.get(h);f.write(b);sha.update(b);size+=len(b)
+   if sha.hexdigest()!=r['file']['sha256'] or size!=r['file']['size']:raise ValueError('file integrity failure')
+   os.replace(tmp,path)
+  finally:tmp.unlink(missing_ok=True)
+ def sync(self,peer):
+  def fetch(path):
+   with urllib.request.urlopen(peer.rstrip('/')+path,timeout=10) as f:return f.read()
+  pending=json.loads(fetch('/api/records'));known={r['id'] for r in self.records()};pending=[r for r in pending if r['id'] not in known]
+  while pending:
+   ready=[r for r in pending if all(p in known for p in r['parents'])]
+   if not ready:raise ValueError('unresolved parents')
+   for r in ready:self.accept(r);known.add(r['id']);pending.remove(r)
+  missing=[]
+  for h in sorted({h for r in self.records() for h in r['file']['chunks']}):
+   try:self.get(h);continue
+   except (OSError,ValueError):pass
+   try:self.put(h,fetch('/chunks/'+h))
+   except (OSError,ValueError):missing.append(h)
+  return missing
+ def export(self,dest):
+  d=Path(dest);d.mkdir(parents=True,exist_ok=True);(d/'chunks').mkdir(exist_ok=True);(d/'api').mkdir(exist_ok=True)
+  rs=self.records();(d/'api'/'records').write_bytes(canonical(rs));missing=[]
+  for h in sorted({h for r in rs for h in r['file']['chunks']}):
+   try:(d/'chunks'/h).write_bytes(self.get(h))
+   except (OSError,ValueError):missing.append(h)
+  return missing
+
+def serve(v,host,port):
+ class Handler(BaseHTTPRequestHandler):
+  def do_GET(self):
+   path=urlparse(self.path).path
+   try:
+    if path=='/':b=Path(__file__).with_name('index.html').read_bytes();typ='text/html'
+    elif path=='/api/records':b=canonical(v.records());typ='application/json'
+    elif path.startswith('/chunks/'):b=v.get(path.split('/')[-1]);typ='application/octet-stream'
+    else:self.send_error(404);return
+    self.send_response(200);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
+   except (OSError,ValueError):self.send_error(404)
+ ThreadingHTTPServer((host,port),Handler).serve_forever()
+if __name__=='__main__':
+ p=argparse.ArgumentParser();p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3);s=p.add_subparsers(dest='cmd',required=True)
+ a=s.add_parser('add');a.add_argument('path');a.add_argument('--title',required=True);a.add_argument('--platform',required=True);a.add_argument('--region',default='Unknown');a.add_argument('--revision',default='Unknown');a.add_argument('--rights',required=True,choices=['public-domain','open-license','authorized'])
+ a=s.add_parser('serve');a.add_argument('--host',default='127.0.0.1');a.add_argument('--port',type=int,default=8080)
+ a=s.add_parser('sync');a.add_argument('peer');a=s.add_parser('export');a.add_argument('destination');a=s.add_parser('restore');a.add_argument('id');a.add_argument('path');s.add_parser('list');args=p.parse_args();v=Vault(args.root,args.quota)
+ if args.cmd=='add':print(json.dumps(v.add(args.path,{k:getattr(args,k) for k in ('title','platform','region','revision')},args.rights),indent=2))
+ elif args.cmd=='serve':serve(v,args.host,args.port)
+ elif args.cmd=='sync':print('Missing:',v.sync(args.peer))
+ elif args.cmd=='export':print('Missing:',v.export(args.destination))
+ elif args.cmd=='restore':v.restore(next(r for r in v.records() if r['id']==args.id),args.path)
+ else:print(json.dumps(v.records(),indent=2))
