@@ -1,4 +1,2 @@
 # GameVault
-Decentralised video game preservation without mining, currency or master nodes.
-
-Python 3.10+ prototype. Only distribute games with appropriate permission. See HANDOFF.md for development status.
+Leaderless video game preservation. Development repository; baseline migration pending. See HANDOFF.md.
