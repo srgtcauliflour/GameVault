@@ -1,0 +1,68 @@
+"""Selective replication over explicitly configured trusted HTTP peers."""
+import argparse,json,time
+from vault import Vault,CHUNK,valid_hash
+from placement import inventory,plan
+from peer import fetch
+
+LIMIT=16*1024**2
+def validate_inventory(n):
+    if not isinstance(n,dict) or not isinstance(n.get('id'),str) or not 1<=len(n['id'])<=128:raise ValueError('node id')
+    if type(n.get('free')) is not int or not 0<=n['free']<=2**63-1:raise ValueError('capacity')
+    if not isinstance(n.get('held'),dict) or not all(valid_hash(h) and type(s) is int and 0<s<=CHUNK for h,s in n['held'].items()):raise ValueError('inventory')
+    return n
+
+def cycle(v,peers,replicas=5):
+    local=inventory(v);nodes={local['id']:local};sources={};pending={};errors=[]
+    known={r['id'] for r in v.records()}
+    for url in peers:
+        try:
+            n=validate_inventory(json.loads(fetch(url,'/api/inventory',LIMIT)))
+            if n['id'] in nodes:continue
+            records=json.loads(fetch(url,'/api/records',LIMIT))
+            if not isinstance(records,list):raise ValueError('records')
+            nodes[n['id']]=n;sources[n['id']]=url
+            for r in records:
+                if isinstance(r,dict) and valid_hash(r.get('id')) and r['id'] not in known:pending[r['id']]=r
+        except (OSError,ValueError,TypeError,KeyError) as e:errors.append(str(e))
+    while pending:
+        progress=False
+        for h,r in list(pending.items()):
+            try:
+                if not isinstance(r.get('parents'),list):raise ValueError('parents')
+                if not all(p in known for p in r['parents']):continue
+                v.accept(r);known.add(h)
+            except (ValueError,TypeError,KeyError,AttributeError) as e:errors.append(str(e))
+            del pending[h];progress=True
+        if not progress:break
+    chunks={}
+    for r in v.records():
+        f=r['file']
+        for i,h in enumerate(f['chunks']):
+            size=min(CHUNK,f['size']-i*CHUNK)
+            if h in chunks and chunks[h]!=size:raise ValueError('conflicting manifest sizes')
+            chunks[h]=size
+    planned=plan(chunks,list(nodes.values()),replicas)
+    fetched=[];failed=[]
+    for h in planned['assignments'][local['id']]:
+        for i,url in sorted(sources.items()):
+            if nodes[i]['held'].get(h)!=chunks[h]:continue
+            try:
+                b=fetch(url,'/chunks/'+h,CHUNK)
+                if len(b)!=chunks[h]:raise ValueError('size mismatch')
+                v.put(h,b);fetched.append(h);break
+            except (OSError,ValueError) as e:errors.append(str(e))
+        else:failed.append(h)
+    nodes[local['id']]=inventory(v)
+    actual={h:replicas-sum(n['held'].get(h)==size for n in nodes.values()) for h,size in chunks.items()}
+    return dict(fetched=fetched,failed=failed,deficits={h:d for h,d in actual.items() if d>0},unresolved=list(pending),errors=errors)
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser()
+    p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3);p.add_argument('--replicas',type=int,default=5);p.add_argument('--interval',type=float,default=30);p.add_argument('--once',action='store_true');p.add_argument('peers',nargs='+')
+    a=p.parse_args()
+    if min(a.replicas,a.interval)<=0 or a.quota<0:p.error('invalid settings')
+    v=Vault(a.root,a.quota)
+    while True:
+        print(json.dumps(cycle(v,a.peers,a.replicas)),flush=True)
+        if a.once:break
+        time.sleep(a.interval)

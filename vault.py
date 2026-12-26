@@ -85,18 +85,23 @@ class Vault:
    except (OSError,ValueError):missing.append(h)
   return missing
 
-def serve(v,host,port):
+def server(v,host,port):
  class Handler(BaseHTTPRequestHandler):
   def do_GET(self):
    path=urlparse(self.path).path
    try:
     if path=='/':b=Path(__file__).with_name('index.html').read_bytes();typ='text/html'
+    elif path=='/api/inventory':
+     from placement import inventory
+     b=canonical(inventory(v));typ='application/json'
     elif path=='/api/records':b=canonical(v.records());typ='application/json'
     elif path.startswith('/chunks/'):b=v.get(path.split('/')[-1]);typ='application/octet-stream'
     else:self.send_error(404);return
     self.send_response(200);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
    except (OSError,ValueError):self.send_error(404)
- ThreadingHTTPServer((host,port),Handler).serve_forever()
+ return ThreadingHTTPServer((host,port),Handler)
+def serve(v,host,port):
+ with server(v,host,port) as s:s.serve_forever()
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3);s=p.add_subparsers(dest='cmd',required=True)
  a=s.add_parser('add');a.add_argument('path');a.add_argument('--title',required=True);a.add_argument('--platform',required=True);a.add_argument('--region',default='Unknown');a.add_argument('--revision',default='Unknown');a.add_argument('--rights',required=True,choices=['public-domain','open-license','authorized'])

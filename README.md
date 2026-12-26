@@ -11,3 +11,10 @@ Create demo.bin from arbitrary test bytes. Explorer: http://localhost:8080. Use 
 Canonical compact sorted UTF-8 JSON; SHA-256 record IDs and parent links form a DAG, not Byzantine consensus. Fixed 1 MiB chunks and whole-file hash. Identical bytes deduplicate; metadata aliases may coexist. Quota covers chunk bytes only. GitHub export is optional and reports missing chunks. No unlimited GitHub capacity or permanence guarantee.
 ## Roadmap
 Signed identities, replaceable bootstrap and LAN discovery, encrypted transport, inventory exchange, quota-aware rendezvous placement, replica audits and repair, multi-source streaming downloads, independent verified archive mirrors. No automatic deletion until replacement verified. See HANDOFF.md.
+
+## Selective replication (experimental v0.4)
+Run the server on each node and in another terminal run:
+
+    python network.py --root node-b --quota 1073741824 --replicas 5 http://127.0.0.1:8080
+
+Each cycle exchanges verified local inventories, imports ledger records, plans assignments and fetches only assigned chunks. No automatic deletion. Remote inventory claims are not authenticated. Explicit trusted URLs only. Use the same quota for both processes sharing a root.
