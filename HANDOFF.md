@@ -12,3 +12,6 @@ v0.5 CI passed. Added persistent Ed25519 keys, domain-separated signed inventori
 
 ## v0.7
 v0.6 CI passed. Added local manifest audit and corruption-first repair integrated into selective cycles. Added HTTP test for same-size corruption at full logical quota and replacement from a secondary replica after original source shuts down. Updated prior HTTP test to expect repaired field. Latest CI pending. No deletion, proof of remote possession, encrypted transport or global discovery yet. Next: possession challenges and network health, then internet transport/discovery and archive mirrors.
+
+## v0.8
+v0.7 CI passed. Added bounded random retrieval audits of pinned peers, fingerprint deduplication, per-segment advertised/checked counts and per-game health CLI, with loopback integration test. Latest CI pending. No claim of cryptographic proof of independent physical storage; peers may proxy retrieval. Next: authenticated encrypted transport, key-bound discovery and GitHub archive mirrors. No public deployment.

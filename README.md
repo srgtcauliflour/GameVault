@@ -27,3 +27,6 @@ Install dependencies: `python -m pip install -r requirements.txt`. Obtain a loca
 
 ## Self-healing (v0.7)
 Each selective cycle audits and attempts to replace corrupted local segments before calculating new placements. Same-size corruption can be repaired at full logical quota, provided temporary physical disk space is available. Healthy copies are never evicted. Replica deficits describe reachable inventory claims, not guaranteed global durability. Recovery requires a reachable healthy copy.
+
+## Preservation health (v0.8)
+Run `python health.py --root data --pins pins.json --budget 32 --replicas 5` to inspect reachable pinned peers. The audit samples advertised chunks by downloading and hashing their bytes, separates advertised and checked replicas, deduplicates key fingerprints, and reports per-game deficits. A check proves retrieval at audit time, not independent physical storage or future availability. Reports are local observations, not global consensus. HTTP remains unencrypted.
