@@ -96,6 +96,9 @@ def server(v,host,port):
      from urllib.parse import parse_qs
      nonce=parse_qs(urlparse(self.path).query).get('nonce',[''])[0]
      b=canonical(sign_inventory(v,nonce));typ='application/json'
+    elif path=='/api/peers':
+     from directory import entries
+     b=canonical(entries(v));typ='application/json'
     elif path=='/api/inventory':
      from placement import inventory
      b=canonical(inventory(v));typ='application/json'

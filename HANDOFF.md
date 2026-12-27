@@ -21,3 +21,6 @@ Added optional TLS listener and strict secure-mode pinned HTTPS configuration, r
 
 ## v0.10
 Added signed archive manifests, pinned HTTPS mirror verification, optional ledger import, bounded multi-mirror recovery and node fallback for failed assigned/corrupt segments. No manual CI/tests per user request. Global discovery, NAT traversal, archive publishing, freshness/rollback protection and web integration remain pending. Next implement authenticated peer exchange and explorer recovery UX. Do not claim production readiness.
+
+## v0.11
+Added signed expiring peer advertisements, persistent bounded candidate directory, /api/peers endpoint, pinned-peer exchange and secure node advertisement flags. Manual trust promotion intentionally retained to avoid arbitrary outbound connections from untrusted referrals. Existing periodic replication retries configured peers. No manual CI/tests per user request. NAT traversal, automatic safe discovery, archive publishing and explorer overhaul pending. Next: archive publishing/export workflow and explorer integration, plus later networking hardening.

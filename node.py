@@ -15,6 +15,8 @@ def main():
     p.add_argument('--tls-cert');p.add_argument('--tls-key');p.add_argument('--secure',action='store_true')
     p.add_argument('--mirrors',help='JSON mapping HTTPS archive URLs to trusted signing fingerprints')
     p.add_argument('--mirror-budget',type=int,default=32)
+    p.add_argument('--advertise',help='Public HTTPS origin to sign and advertise')
+    p.add_argument('--peer-exchange',action='store_true')
     p.add_argument('peers',nargs='*');a=p.parse_args()
     pins=None
     if a.pins:
@@ -29,7 +31,11 @@ def main():
         with open(a.mirrors) as fp:mirrors=json.load(fp)
         if not isinstance(mirrors,dict) or not all(isinstance(k,str) and k.startswith('https://') and isinstance(v,str) and len(v)==64 for k,v in mirrors.items()):p.error('invalid mirrors')
     if not 0<=a.mirror_budget<=4096:p.error('invalid mirror budget')
+    if (a.advertise or a.peer_exchange) and not a.secure:p.error('peer exchange requires secure mode')
     v=Vault(a.root,a.quota)
+    if a.advertise:
+        from directory import endpoint
+        endpoint(a.advertise)
     with ExitStack() as stack:
         s=stack.enter_context(server(v,a.host,a.port))
         if a.tls_cert:
@@ -40,11 +46,17 @@ def main():
         d=stack.enter_context(Discovery(identity(v),a.port)) if a.discover_lan else None
         try:
             while True:
+                if a.advertise:
+                    from directory import announce,remember
+                    remember(v,announce(v,a.advertise))
                 peers=sorted(set(a.peers+(d.registry.urls() if d else [])))
                 result=cycle(v,peers,a.replicas,pins=pins)
                 if mirrors:
                     from mirror import recover
                     result['archive']=recover(v,mirrors,a.mirror_budget,only=set(result['failed']+result['repair_failed']))
+                if a.peer_exchange:
+                    from directory import exchange
+                    result['discovery']=exchange(v,pins)
                 print(json.dumps(result),flush=True)
                 threading.Event().wait(a.interval)
         except KeyboardInterrupt:pass
