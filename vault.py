@@ -40,31 +40,42 @@ class Vault:
  def accept(self,r):
   if set(r)!= {'id','version','parents','game','file','rights'}:raise ValueError('record fields')
   body={k:v for k,v in r.items() if k!='id'}
-  if r['id']!=digest(body) or r['version']!=1:raise ValueError('record hash/version')
+  if r['id']!=digest(body) or r['version'] not in (1,2):raise ValueError('record hash/version')
   p=r['parents'];g=r['game'];f=r['file']
   if not isinstance(p,list) or len(p)>1024 or p!=sorted(set(p)) or not all(map(valid_hash,p)):raise ValueError('parents')
   if set(g)!= {'title','platform','region','revision'} or not all(isinstance(v,str) and 0<len(v)<=256 for v in g.values()):raise ValueError('metadata')
   if r['rights'] not in ('public-domain','open-license','authorized'):raise ValueError('rights')
-  if set(f)!= {'sha256','size','chunks'} or not valid_hash(f['sha256']) or type(f['size'])!=int or f['size']<1 or not isinstance(f['chunks'],list) or len(f['chunks'])!=(f['size']+CHUNK-1)//CHUNK or not all(map(valid_hash,f['chunks'])):raise ValueError('manifest')
+  from manifests import segments
+  segments(r)
   with self.conn() as c:
    for parent in p:
     if not c.execute('SELECT 1 FROM records WHERE id=?',(parent,)).fetchone():raise ValueError('missing parent')
    c.execute('INSERT OR IGNORE INTO records VALUES (?,?)',(r['id'],canonical(r).decode()))
  def heads(self):
   rs=self.records();return sorted({r['id'] for r in rs}-{p for r in rs for p in r['parents']})
- def add(self,path,game,rights):
-  hashes=[];sha=hashlib.sha256();size=0
+ def add(self,path,game,rights,content_defined=False):
+  hashes=[];sha=hashlib.sha256();size=0;lengths=[]
   with open(path,'rb') as f:
-   while b:=f.read(CHUNK):sha.update(b);size+=len(b);h=H(b);self.put(h,b);hashes.append(h)
+   if content_defined:
+    from chunking import chunks
+    blocks=chunks(f)
+   else:blocks=iter(lambda:f.read(CHUNK),b'')
+   for b in blocks:
+    sha.update(b);size+=len(b);h=H(b);self.put(h,b);hashes.append(h);lengths.append(len(b))
   for r in self.records():
    if r['file']['sha256']==sha.hexdigest() and r['game']==game:return r
-  body=dict(version=1,parents=self.heads(),game=game,file=dict(sha256=sha.hexdigest(),size=size,chunks=hashes),rights=rights);r=dict(body,id=digest(body));self.accept(r);return r
+  file=dict(sha256=sha.hexdigest(),size=size,chunks=hashes)
+  if content_defined:file.update(lengths=lengths,algorithm='gear-v1')
+  body=dict(version=2 if content_defined else 1,parents=self.heads(),game=game,file=file,rights=rights);r=dict(body,id=digest(body));self.accept(r);return r
  def restore(self,r,path):
   sha=hashlib.sha256();size=0;tmp=Path(str(path)+'.partial')
   try:
    with tmp.open('wb') as f:
-    for h in r['file']['chunks']:
-     b=self.get(h);f.write(b);sha.update(b);size+=len(b)
+    from manifests import segments
+    for h,n in segments(r):
+     b=self.get(h)
+     if len(b)!=n:raise ValueError('segment size')
+     f.write(b);sha.update(b);size+=len(b)
    if sha.hexdigest()!=r['file']['sha256'] or size!=r['file']['size']:raise ValueError('file integrity failure')
    os.replace(tmp,path)
   finally:tmp.unlink(missing_ok=True)
@@ -149,10 +160,10 @@ def serve(v,host,port):
  with server(v,host,port) as s:s.serve_forever()
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3);s=p.add_subparsers(dest='cmd',required=True)
- a=s.add_parser('add');a.add_argument('path');a.add_argument('--title',required=True);a.add_argument('--platform',required=True);a.add_argument('--region',default='Unknown');a.add_argument('--revision',default='Unknown');a.add_argument('--rights',required=True,choices=['public-domain','open-license','authorized'])
+ a=s.add_parser('add');a.add_argument('path');a.add_argument('--content-defined',action='store_true');a.add_argument('--title',required=True);a.add_argument('--platform',required=True);a.add_argument('--region',default='Unknown');a.add_argument('--revision',default='Unknown');a.add_argument('--rights',required=True,choices=['public-domain','open-license','authorized'])
  a=s.add_parser('serve');a.add_argument('--host',default='127.0.0.1');a.add_argument('--port',type=int,default=8080)
  a=s.add_parser('sync');a.add_argument('peer');a=s.add_parser('export');a.add_argument('destination');a=s.add_parser('restore');a.add_argument('id');a.add_argument('path');s.add_parser('list');args=p.parse_args();v=Vault(args.root,args.quota)
- if args.cmd=='add':print(json.dumps(v.add(args.path,{k:getattr(args,k) for k in ('title','platform','region','revision')},args.rights),indent=2))
+ if args.cmd=='add':print(json.dumps(v.add(args.path,{k:getattr(args,k) for k in ('title','platform','region','revision')},args.rights,args.content_defined),indent=2))
  elif args.cmd=='serve':serve(v,args.host,args.port)
  elif args.cmd=='sync':print('Missing:',v.sync(args.peer))
  elif args.cmd=='export':print('Missing:',v.export(args.destination))
