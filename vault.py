@@ -53,7 +53,26 @@ class Vault:
    c.execute('INSERT OR IGNORE INTO records VALUES (?,?)',(r['id'],canonical(r).decode()))
  def heads(self):
   rs=self.records();return sorted({r['id'] for r in rs}-{p for r in rs for p in r['parents']})
- def add(self,path,game,rights,content_defined=False):
+ def add(self,path,game,rights,content_defined=True):
+  # Check exact content before writing alternative segmentation.
+  pre=hashlib.sha256();expected_size=0
+  with open(path,'rb') as source:
+   while block:=source.read(CHUNK):pre.update(block);expected_size+=len(block)
+  if not expected_size:raise ValueError('empty file')
+  from manifests import segments
+  for existing in self.records():
+   if existing['file']['sha256']!=pre.hexdigest() or existing['file']['size']!=expected_size:continue
+   try:
+    check=hashlib.sha256()
+    for h,n in segments(existing):
+     b=self.get(h)
+     if len(b)!=n:raise ValueError('segment size')
+     check.update(b)
+    if check.hexdigest()!=pre.hexdigest():continue
+   except (OSError,ValueError):continue
+   if existing['game']==game and existing['rights']==rights:return existing
+   body=dict(version=existing['version'],parents=self.heads(),game=game,file=existing['file'],rights=rights)
+   record=dict(body,id=digest(body));self.accept(record);return record
   hashes=[];sha=hashlib.sha256();size=0;lengths=[]
   with open(path,'rb') as f:
    if content_defined:
@@ -62,8 +81,7 @@ class Vault:
    else:blocks=iter(lambda:f.read(CHUNK),b'')
    for b in blocks:
     sha.update(b);size+=len(b);h=H(b);self.put(h,b);hashes.append(h);lengths.append(len(b))
-  for r in self.records():
-   if r['file']['sha256']==sha.hexdigest() and r['game']==game:return r
+  if size!=expected_size or sha.hexdigest()!=pre.hexdigest():raise ValueError('source changed during ingestion')
   file=dict(sha256=sha.hexdigest(),size=size,chunks=hashes)
   if content_defined:file.update(lengths=lengths,algorithm='gear-v1')
   body=dict(version=2 if content_defined else 1,parents=self.heads(),game=game,file=file,rights=rights);r=dict(body,id=digest(body));self.accept(r);return r
@@ -160,10 +178,10 @@ def serve(v,host,port):
  with server(v,host,port) as s:s.serve_forever()
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3);s=p.add_subparsers(dest='cmd',required=True)
- a=s.add_parser('add');a.add_argument('path');a.add_argument('--content-defined',action='store_true');a.add_argument('--title',required=True);a.add_argument('--platform',required=True);a.add_argument('--region',default='Unknown');a.add_argument('--revision',default='Unknown');a.add_argument('--rights',required=True,choices=['public-domain','open-license','authorized'])
+ a=s.add_parser('add');a.add_argument('path');a.add_argument('--title',required=True);a.add_argument('--platform',required=True);a.add_argument('--region',default='Unknown');a.add_argument('--revision',default='Unknown');a.add_argument('--rights',required=True,choices=['public-domain','open-license','authorized'])
  a=s.add_parser('serve');a.add_argument('--host',default='127.0.0.1');a.add_argument('--port',type=int,default=8080)
  a=s.add_parser('sync');a.add_argument('peer');a=s.add_parser('export');a.add_argument('destination');a=s.add_parser('restore');a.add_argument('id');a.add_argument('path');s.add_parser('list');args=p.parse_args();v=Vault(args.root,args.quota)
- if args.cmd=='add':print(json.dumps(v.add(args.path,{k:getattr(args,k) for k in ('title','platform','region','revision')},args.rights,args.content_defined),indent=2))
+ if args.cmd=='add':print(json.dumps(v.add(args.path,{k:getattr(args,k) for k in ('title','platform','region','revision')},args.rights),indent=2))
  elif args.cmd=='serve':serve(v,args.host,args.port)
  elif args.cmd=='sync':print('Missing:',v.sync(args.peer))
  elif args.cmd=='export':print('Missing:',v.export(args.destination))
