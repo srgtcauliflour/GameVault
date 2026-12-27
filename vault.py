@@ -206,9 +206,18 @@ def serve(v,host,port):
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3);s=p.add_subparsers(dest='cmd',required=True)
  a=s.add_parser('add');a.add_argument('path');a.add_argument('--title',required=True);a.add_argument('--platform',required=True);a.add_argument('--region',default='Unknown');a.add_argument('--revision',default='Unknown');a.add_argument('--rights',required=True,choices=['public-domain','open-license','authorized'])
+ a=s.add_parser('identify');a.add_argument('path');a.add_argument('--references')
  a=s.add_parser('serve');a.add_argument('--host',default='127.0.0.1');a.add_argument('--port',type=int,default=8080)
  a=s.add_parser('sync');a.add_argument('peer');a=s.add_parser('export');a.add_argument('destination');a=s.add_parser('restore');a.add_argument('id');a.add_argument('path');s.add_parser('list');args=p.parse_args();v=Vault(args.root,args.quota)
  if args.cmd=='add':print(json.dumps(v.add(args.path,{k:getattr(args,k) for k in ('title','platform','region','revision')},args.rights),indent=2))
+ elif args.cmd=='identify':
+  from identification import identify,match
+  fingerprint=identify(args.path)
+  if args.references:
+   with open(args.references,'rb') as f:raw=f.read(16*1024*1024+1)
+   if len(raw)>16*1024*1024:raise ValueError('reference file too large')
+   fingerprint['reference_result']=match(fingerprint,json.loads(raw))
+  print(json.dumps(fingerprint,indent=2))
  elif args.cmd=='serve':serve(v,args.host,args.port)
  elif args.cmd=='sync':print('Missing:',v.sync(args.peer))
  elif args.cmd=='export':print('Missing:',v.export(args.destination))
