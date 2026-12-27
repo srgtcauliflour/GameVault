@@ -3,7 +3,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from vault import valid_hash
 def defaults():
-    return dict(root=str(Path.home()/'GameVault'),quota=10,peers='',pins='',cert='',key='',secure=False)
+    return dict(root=str(Path.home()/'GameVault'),quota=50,peers='',pins='',cert='',key='',secure=False)
 def validate(s):
     if not isinstance(s,dict):raise ValueError('settings object required')
     s=dict(defaults(),**s)
