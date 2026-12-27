@@ -15,3 +15,6 @@ v0.6 CI passed. Added local manifest audit and corruption-first repair integrate
 
 ## v0.8
 v0.7 CI passed. Added bounded random retrieval audits of pinned peers, fingerprint deduplication, per-segment advertised/checked counts and per-game health CLI, with loopback integration test. Latest CI pending. No claim of cryptographic proof of independent physical storage; peers may proxy retrieval. Next: authenticated encrypted transport, key-bound discovery and GitHub archive mirrors. No public deployment.
+
+## v0.9
+Added optional TLS listener and strict secure-mode pinned HTTPS configuration, redirect rejection, and hash-prefix static archive staging/verification. User requested deferring CI and other tests; latest changes unverified. Existing CI may trigger automatically on push. No GitHub archive upload, global discovery, NAT traversal, signed mirror manifest or inbound access control. Next: mirror import/fallback, authenticated discovery and public networking hardening. Keep legacy trusted-LAN mode separate.

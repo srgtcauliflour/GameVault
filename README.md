@@ -30,3 +30,7 @@ Each selective cycle audits and attempts to replace corrupted local segments bef
 
 ## Preservation health (v0.8)
 Run `python health.py --root data --pins pins.json --budget 32 --replicas 5` to inspect reachable pinned peers. The audit samples advertised chunks by downloading and hashing their bytes, separates advertised and checked replicas, deduplicates key fingerprints, and reports per-game deficits. A check proves retrieval at audit time, not independent physical storage or future availability. Reports are local observations, not global consensus. HTTP remains unencrypted.
+
+## v0.9 secure transport and archive staging
+Use `node.py --secure --tls-cert cert.pem --tls-key key.pem --pins pins.json https://peer.example:8080` with a trusted CA certificate and hostname matching the certificate. Secure mode rejects unsigned discovery and non-HTTPS configured peers. TLS does not restrict inbound readers. No automatic NAT traversal or public discovery yet. Peer redirects are disabled.
+Stage a local mirror with `python archive.py --root data stage mirror` and inspect it with `python archive.py verify mirror`. The 256 hash-prefix directories are a staging layout, not provisioned GitHub repositories. Publish only authorised content, respect hosting limits, and use independent mirrors. Verification checks listed bytes against the manifest; it does not establish manifest authenticity or completeness against an independently trusted ledger.

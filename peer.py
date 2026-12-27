@@ -1,7 +1,14 @@
 import argparse,json,time,urllib.request
+from urllib.parse import urlsplit
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        raise ValueError('peer redirects disabled')
+
 from vault import Vault,CHUNK
 def fetch(peer,path,limit):
-    with urllib.request.urlopen(peer.rstrip('/')+path,timeout=10) as r:
+    u=urlsplit(peer)
+    if u.scheme not in ('http','https') or not u.hostname or u.username or u.password or u.query or u.fragment:raise ValueError('invalid peer URL')
+    with urllib.request.build_opener(NoRedirect()).open(peer.rstrip('/')+path,timeout=10) as r:
         data=r.read(limit+1)
     if len(data)>limit:raise ValueError('response too large')
     return data
