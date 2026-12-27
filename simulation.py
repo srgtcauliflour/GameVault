@@ -7,7 +7,7 @@ def simulate(count,segments=64,seed=27):
     nodes=[dict(id=str(i),free=rng.randint(segments//2,segments*2),held={}) for i in range(count)]
     nodes[0]['held']=dict(sizes);nodes[0]['free']=segments
     def repair(group):
-        available={h for n in group for h in n['held']};p=plan({h:sizes[h] for h in available},group)
+        available={h for n in group for h in n['held']};p=plan({h:sizes[h] for h in available},group,5)
         for n in group:
             for h in p['assignments'][n['id']]:n['held'][h]=sizes[h]
             n['free']=p['free'][n['id']]
