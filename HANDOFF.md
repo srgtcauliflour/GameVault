@@ -45,3 +45,6 @@ v0.16 Linux passed; Windows 3.12 failed with 13 errors involving open SQLite han
 
 ## v0.17.1
 v0.17 Linux passed; Windows 3.12 reduced to one failure, caused by test fixture names A/B colliding with a/b directories on case-insensitive filesystems. Renamed fixture files to A.rom/B.rom. Windows 3.10 also failed; macOS results pending at time of diagnosis. New CI required before claiming cross-platform support.
+
+## v0.18
+v0.17.1 CI passed. Added retry pool, reachable endpoint reporting, automatic inclusion of pinned endpoints, opt-in signed endpoint migration for known identities, duplicate fingerprint suppression in replication and unit tests. NAT traversal/relay still pending; outbound-only clients cannot serve inbound requests. Health/directory polling not subject to replication backoff. Latest CI pending.

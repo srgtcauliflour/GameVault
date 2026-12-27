@@ -13,21 +13,23 @@ def validate_inventory(n):
 
 def cycle(v,peers,replicas=5,pins=None):
     local=inventory(v);nodes={local['id']:local};sources={};pending={};errors=[]
-    known={r['id'] for r in v.records()}
+    known={r['id'] for r in v.records()};reachable=[];fingerprints=set()
     for url in peers:
         try:
             if pins is not None:
                 from auth import challenge,verify_inventory
                 if url not in pins:raise ValueError('untrusted peer URL')
                 nonce=challenge()
-                _,raw=verify_inventory(json.loads(fetch(url,'/api/signed-inventory?nonce='+nonce,LIMIT)),nonce,pins[url])
+                fp,raw=verify_inventory(json.loads(fetch(url,'/api/signed-inventory?nonce='+nonce,LIMIT)),nonce,pins[url])
                 n=validate_inventory(raw)
             else:
                 n=validate_inventory(json.loads(fetch(url,'/api/inventory',LIMIT)))
-            if n['id'] in nodes:continue
+            if n['id'] in nodes or (pins is not None and fp in fingerprints):
+                reachable.append(url);continue
             records=json.loads(fetch(url,'/api/records',LIMIT))
             if not isinstance(records,list):raise ValueError('records')
-            nodes[n['id']]=n;sources[n['id']]=url
+            nodes[n['id']]=n;sources[n['id']]=url;reachable.append(url)
+            if pins is not None:fingerprints.add(fp)
             for r in records:
                 if isinstance(r,dict) and valid_hash(r.get('id')) and r['id'] not in known:pending[r['id']]=r
         except (OSError,ValueError,TypeError,KeyError) as e:errors.append(str(e))
@@ -64,7 +66,7 @@ def cycle(v,peers,replicas=5,pins=None):
         else:failed.append(h)
     nodes[local['id']]=inventory(v)
     actual={h:replicas-sum(n['held'].get(h)==size for n in nodes.values()) for h,size in chunks.items()}
-    return dict(repaired=repair['repaired'],repair_failed=repair['failed'],fetched=fetched,failed=failed,deficits={h:d for h,d in actual.items() if d>0},unresolved=list(pending),errors=errors)
+    return dict(reachable=reachable,repaired=repair['repaired'],repair_failed=repair['failed'],fetched=fetched,failed=failed,deficits={h:d for h,d in actual.items() if d>0},unresolved=list(pending),errors=errors)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser()

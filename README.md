@@ -61,3 +61,6 @@ SQLite connections now close deterministically after commit or rollback. CI runs
 
 ### v0.17.1
 Corrected case-insensitive filesystem collision in the multi-source test fixture (A/B files versus a/b directories). No protocol changes.
+
+## v0.18 outbound connectivity
+Replication retries unavailable endpoints with bounded exponential backoff (5–300 seconds). Configured pins are included in replication automatically. Optional --follow-trusted-endpoints in secure mode accepts signed endpoint advertisements only for already pinned identities; unknown identities remain candidates. This supports outbound pulls behind NAT but does not make a NAT-hidden node reachable. No hole punching or relay implemented yet. Opt-in endpoint following may contact private addresses advertised by a trusted identity; use only trusted operators. Health and directory audits have independent schedules.
