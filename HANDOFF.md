@@ -36,3 +36,6 @@ v0.13 CI passed. Added prefix-selective signed archive partitions, configurable 
 
 ## v0.15
 v0.14 CI passed. Added configurable per-file/aggregate temporary download budget and concurrency, free-space admission, periodic sampled health snapshots and explorer health display. Added budget regression test. Latest CI pending. No large-file benchmark or browser test yet; audit excludes mirrors and runs synchronously. Next desktop client and cross-platform storage locking, then networking hardening.
+
+## v0.16
+v0.15 CI passed. Added Tk desktop preview and cross-platform storage lock, expanded CI OS matrix. Desktop currently local-only server, legacy explicit peers, local restore, no archive UI, no persistent settings or secure peer management. GUI not tested. Next verify cross-platform CI, improve desktop and global networking.

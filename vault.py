@@ -18,9 +18,9 @@ class Vault:
   if not valid_hash(h) or H(b)!=h or not 0<len(b)<=CHUNK:raise ValueError('invalid chunk')
   p=self.chunks/h
   if p.exists() and H(p.read_bytes())==h:return
-  import fcntl,tempfile
-  with open(self.root/'storage.lock','a') as lock:
-   fcntl.flock(lock,fcntl.LOCK_EX)
+  import tempfile
+  from locking import storage_lock
+  with storage_lock(self.root/'storage.lock'):
    if p.exists() and H(p.read_bytes())==h:return
    used=sum(f.stat().st_size for f in self.chunks.iterdir() if valid_hash(f.name))
    if used-(p.stat().st_size if p.exists() else 0)+len(b)>self.quota:raise ValueError('quota exceeded')

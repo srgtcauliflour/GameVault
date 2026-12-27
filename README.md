@@ -52,3 +52,6 @@ Run `python partition.py --root data ab /path/to/archive-ab` to stage a signed p
 
 ## v0.15 configurable download limits and health
 Node flags --max-download, --download-budget (bytes), --download-concurrency, --health-interval (seconds), --health-budget configure temporary reconstruction and sampled audits. Defaults remain 2 GiB per file, 4 GiB aggregate, two concurrent downloads, 300 seconds and 32 remote checks. Admission checks free temporary disk space and reserves bytes across active requests; external processes can still consume disk. /api/health exposes the latest local/pinned-peer audit summary; explorer refreshes every 30 seconds. Archive availability is not included in this audit. Audit work runs synchronously in the replication loop. Large files still require full temporary reconstruction before serving.
+
+## v0.16 desktop preview
+Run `python desktop.py` with Tk installed. Provides local catalogue, storage quota, import, local restore, node start/stop and browser explorer. Peer URLs are explicitly trusted legacy endpoints; secure pinned peer configuration remains CLI-only. No installer or GUI smoke test yet. Storage locking now uses msvcrt on Windows and flock on Unix. CI matrix expanded to Linux, Windows and macOS.
