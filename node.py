@@ -9,6 +9,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3)
     p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=8080)
+    p.add_argument('--populate',action='store_true',help='Populate local contribution from reachable peers')
     p.add_argument('--replicas',type=int,default=10);p.add_argument('--interval',type=float,default=30)
     p.add_argument('--discover-lan',action='store_true',help='Trust unauthenticated LAN advertisements')
     p.add_argument('--pins',help='JSON file mapping trusted peer URLs to SHA256 public key fingerprints')
@@ -66,7 +67,7 @@ def main():
                     pins.clear();pins.update(updated)
                 peers=sorted(set(a.peers+list(pins or {})+(d.registry.urls() if d else [])))
                 attempted=retries.ready(peers)
-                result=cycle(v,attempted,a.replicas,pins=pins)
+                result=cycle(v,attempted,a.replicas,pins=pins,populate=a.populate)
                 retries.update(attempted,result['reachable'])
                 result['deferred_peers']=len(peers)-len(attempted)
                 if mirrors:
