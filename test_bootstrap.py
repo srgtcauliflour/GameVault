@@ -9,7 +9,7 @@ class BootstrapTests(unittest.TestCase):
         self.assertRaises(ValueError,plan,sizes,5)
     def test_retirement(self):
         h='a'*64;now=86400
-        rows=[dict(time=t,active=1000,ledger=h,segments=2,verified_at_target=2,replicas=5,archive_used=False) for t in range(0,now+1,300)]
+        rows=[dict(time=t,active=1000,ledger=h,segments=2,verified_at_target=2,replicas=10,archive_used=False) for t in range(0,now+1,300)]
         self.assertTrue(readiness(rows,h,2,now,days=1)['eligible_for_review'])
         rows[10]['active']=999
         self.assertFalse(readiness(rows,h,2,now,days=1)['eligible_for_review'])
