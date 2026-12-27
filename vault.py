@@ -54,6 +54,8 @@ class Vault:
  def heads(self):
   rs=self.records();return sorted({r['id'] for r in rs}-{p for r in rs for p in r['parents']})
  def add(self,path,game,rights,content_defined=True):
+  if not isinstance(game,dict) or set(game)!={'title','platform','region','revision'} or not all(isinstance(x,str) and 0<len(x)<=256 for x in game.values()):raise ValueError('metadata')
+  if rights not in ('public-domain','open-license','authorized'):raise ValueError('rights')
   # Check exact content before writing alternative segmentation.
   pre=hashlib.sha256();expected_size=0
   with open(path,'rb') as source:
@@ -74,17 +76,30 @@ class Vault:
    body=dict(version=existing['version'],parents=self.heads(),game=game,file=existing['file'],rights=rights)
    record=dict(body,id=digest(body));self.accept(record);return record
   hashes=[];sha=hashlib.sha256();size=0;lengths=[]
-  with open(path,'rb') as f:
-   if content_defined:
-    from chunking import chunks
-    blocks=chunks(f)
-   else:blocks=iter(lambda:f.read(CHUNK),b'')
-   for b in blocks:
-    sha.update(b);size+=len(b);h=H(b);self.put(h,b);hashes.append(h);lengths.append(len(b))
-  if size!=expected_size or sha.hexdigest()!=pre.hexdigest():raise ValueError('source changed during ingestion')
-  file=dict(sha256=sha.hexdigest(),size=size,chunks=hashes)
-  if content_defined:file.update(lengths=lengths,algorithm='gear-v1')
-  body=dict(version=2 if content_defined else 1,parents=self.heads(),game=game,file=file,rights=rights);r=dict(body,id=digest(body));self.accept(r);return r
+  import tempfile
+  with tempfile.TemporaryDirectory(dir=self.root) as staging:
+   staged=Path(staging)
+   with open(path,'rb') as f:
+    if content_defined:
+     from chunking import chunks
+     blocks=chunks(f)
+    else:blocks=iter(lambda:f.read(CHUNK),b'')
+    for b in blocks:
+     sha.update(b);size+=len(b);h=H(b);hashes.append(h);lengths.append(len(b))
+     try:
+      if len(self.get(h))==len(b):continue
+     except (OSError,ValueError):pass
+     if not (staged/h).exists():(staged/h).write_bytes(b)
+   if size!=expected_size or sha.hexdigest()!=pre.hexdigest():raise ValueError('source changed during ingestion')
+   file=dict(sha256=sha.hexdigest(),size=size,chunks=hashes)
+   if content_defined:file.update(lengths=lengths,algorithm='gear-v1')
+   body=dict(version=2 if content_defined else 1,parents=self.heads(),game=game,file=file,rights=rights);r=dict(body,id=digest(body))
+   segments(r)
+   used=sum(p.stat().st_size for p in self.chunks.iterdir() if valid_hash(p.name))
+   extra=sum(p.stat().st_size-((self.chunks/p.name).stat().st_size if (self.chunks/p.name).exists() else 0) for p in staged.iterdir())
+   if used+extra>self.quota:raise ValueError('quota exceeded')
+   for p in staged.iterdir():self.put(p.name,p.read_bytes())
+   self.accept(r);return r
  def restore(self,r,path):
   sha=hashlib.sha256();size=0;tmp=Path(str(path)+'.partial')
   try:
