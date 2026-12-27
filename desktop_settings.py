@@ -25,7 +25,7 @@ def command(s):
     for u in peers:
         p=urlsplit(u)
         if p.scheme not in ('http','https') or not p.hostname or p.username or p.password or p.query or p.fragment:raise ValueError('invalid peer URL')
-    args=[sys.executable,str(Path(__file__).with_name('node.py')),'--root',s['root'],'--quota',str(s['quota']*1024**3),'--host','127.0.0.1']
+    args=([sys.executable,'--node'] if getattr(sys,'frozen',False) else [sys.executable,str(Path(__file__).with_name('node.py'))])+['--root',s['root'],'--quota',str(s['quota']*1024**3),'--host','127.0.0.1']
     if s['secure']:
         if not all(s[k] and Path(s[k]).is_file() for k in ('pins','cert','key')):raise ValueError('secure mode requires pins, TLS certificate and key files')
         pins=json.loads(Path(s['pins']).read_text(encoding='utf-8'))
