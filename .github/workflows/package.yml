@@ -1,0 +1,41 @@
+name: Desktop packages
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '**.py'
+      - 'index.html'
+      - 'requirements.txt'
+      - '.github/workflows/package.yml'
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk
+      - run: python -m pip install -r requirements.txt "pyinstaller>=6.11,<7"
+      - run: python -m unittest -v
+      - run: python -m PyInstaller --noconfirm --onedir --name GameVault --add-data "index.html:." desktop.py
+      - if: runner.os == 'Windows'
+        run: dist/GameVault/GameVault.exe --node --help
+      - if: runner.os != 'Windows'
+        run: dist/GameVault/GameVault --node --help
+      - if: runner.os != 'Windows'
+        run: tar -czf GameVault-${{ runner.os }}.tar.gz -C dist GameVault
+      - if: runner.os == 'Windows'
+        run: Compress-Archive -Path dist/GameVault -DestinationPath GameVault-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GameVault-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            GameVault-*.zip
+            GameVault-*.tar.gz
+          if-no-files-found: error
