@@ -24,3 +24,11 @@ class RelayTests(unittest.TestCase):
             v=Vault(d);h=H(b'demo');v.put(h,b'demo')
             self.assertEqual(respond(v,'/chunks/'+h),b'demo')
             with self.assertRaises(ValueError):respond(v,'/etc/passwd')
+
+class RateTests(unittest.TestCase):
+    def test_refill_and_burst(self):
+        from relay import RateLimit
+        t=[0];b=RateLimit(2,4,lambda:t[0])
+        self.assertTrue(b.take(4));self.assertFalse(b.take())
+        t[0]=1;self.assertTrue(b.take(2));self.assertFalse(b.take())
+        t[0]=100;self.assertFalse(b.take(5));self.assertTrue(b.take(4))
