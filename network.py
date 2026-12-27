@@ -46,13 +46,8 @@ def cycle(v,peers,replicas=10,pins=None,populate=False):
     from repair import repair_corrupt
     repair=repair_corrupt(v,list(sources.values()))
     local=inventory(v);nodes[local['id']]=local
-    chunks={}
-    for r in v.records():
-        f=r['file']
-        for i,h in enumerate(f['chunks']):
-            size=min(CHUNK,f['size']-i*CHUNK)
-            if h in chunks and chunks[h]!=size:raise ValueError('conflicting manifest sizes')
-            chunks[h]=size
+    from repair import manifest_sizes
+    chunks=manifest_sizes(v)
     planned=plan(chunks,list(nodes.values()),replicas)
     fetched=[];failed=[]
     assigned=planned['assignments'][local['id']]
