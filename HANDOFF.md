@@ -51,3 +51,6 @@ v0.17.1 CI passed. Added retry pool, reachable endpoint reporting, automatic inc
 
 ## v0.19
 Added experimental TLS reverse polling broker and outbound agent, allowlisted preservation reads, per-node bearer authentication, bounded job queue, timeout and payload sizes, unit tests. v0.18 CI not confirmed at implementation time. Relay URLs can be pinned by consumers; directory origin-only advertisements do not support relay paths yet. No live TLS test, rate limiting, automatic failover or production deployment. Next harden relay and validate integration.
+
+## v0.20
+Added desktop settings validation/atomic persistence, secure launch configuration, local storage statistics, node logs, bounded process shutdown and headless settings tests. Relay management and packaging deferred. GUI and CI validation pending; logs unbounded. Next validate queued CI, improve relay hardening and packaging.

@@ -4,25 +4,49 @@ from tkinter import ttk,filedialog,messagebox,simpledialog
 import subprocess,sys,threading,queue,webbrowser
 from pathlib import Path
 from vault import Vault
+from desktop_settings import defaults,load,save,command,statistics
 class Desktop:
     def __init__(self,root):
-        self.root=root;root.title('GameVault — Preservation console');root.geometry('850x580')
+        self.root=root;root.title('GameVault — Preservation console');root.geometry('900x760')
         self.path=tk.StringVar(value=str(Path.home()/'GameVault'));self.quota=tk.StringVar(value='10');self.peers=tk.StringVar();self.status=tk.StringVar(value='Stopped');self.proc=None;self.events=queue.Queue();self.busy=False
+        self.settings_path=Path.home()/'.gamevault'/'desktop.json'
+        try:s=load(self.settings_path)
+        except (OSError,ValueError,TypeError) as e:messagebox.showerror('Settings',str(e));s=defaults()
+        self.path.set(s['root']);self.quota.set(str(s['quota']));self.peers.set(s['peers'])
+        self.pins=tk.StringVar(value=s['pins']);self.cert=tk.StringVar(value=s['cert']);self.key=tk.StringVar(value=s['key']);self.secure=tk.BooleanVar(value=s['secure']);self.stats=tk.StringVar()
+        self.running_secure=False
         panel=ttk.Frame(root,padding=16);panel.pack(fill='both',expand=True)
         ttk.Label(panel,text='GAMEVAULT',font=('TkDefaultFont',22,'bold')).pack(anchor='w')
         for label,var in [('Storage directory',self.path),('Storage quota (GiB)',self.quota),('Trusted peer URLs (space separated)',self.peers)]:
             ttk.Label(panel,text=label).pack(anchor='w');ttk.Entry(panel,textvariable=var).pack(fill='x')
+        ttk.Checkbutton(panel,text='Secure mode (pinned HTTPS peers)',variable=self.secure).pack(anchor='w')
+        for label,var in [('Pins JSON',self.pins),('TLS certificate',self.cert),('TLS private key',self.key)]:
+            line=ttk.Frame(panel);line.pack(fill='x');ttk.Label(line,text=label,width=18).pack(side='left')
+            ttk.Entry(line,textvariable=var).pack(side='left',fill='x',expand=True)
+            ttk.Button(line,text='Browse',command=lambda v=var:self.choose(v)).pack(side='left')
+        ttk.Label(panel,textvariable=self.stats).pack(anchor='w',pady=6)
         bar=ttk.Frame(panel);bar.pack(fill='x',pady=12)
-        for label,fn in [('Start node',self.start),('Stop',self.stop),('Import game',self.add),('Restore',self.restore),('Refresh',self.refresh),('Explorer',lambda:webbrowser.open('http://127.0.0.1:8080'))]:
+        for label,fn in [('Start node',self.start),('Stop',self.stop),('Import game',self.add),('Restore',self.restore),('Refresh',self.refresh),('Explorer',self.explorer),('Save settings',self.save_settings)]:
             ttk.Button(bar,text=label,command=fn).pack(side='left')
         self.table=ttk.Treeview(panel,columns=('title','platform','size'),show='headings')
         for col in ('title','platform','size'):self.table.heading(col,text=col.title())
         self.table.pack(fill='both',expand=True);ttk.Label(panel,textvariable=self.status).pack(anchor='w')
         root.protocol('WM_DELETE_WINDOW',self.close);root.after(200,self.poll);self.refresh()
+    def choose(self,var):
+        p=filedialog.askopenfilename()
+        if p:var.set(p)
+    def settings(self):
+        return dict(root=self.path.get(),quota=int(self.quota.get()),peers=self.peers.get(),pins=self.pins.get(),cert=self.cert.get(),key=self.key.get(),secure=self.secure.get())
+    def save_settings(self):
+        try:save(self.settings_path,self.settings());self.status.set('Settings saved')
+        except (OSError,ValueError) as e:messagebox.showerror('Settings',str(e))
+    def explorer(self):
+        webbrowser.open(('https' if self.running_secure else 'http')+'://127.0.0.1:8080')
     def vault(self):return Vault(self.path.get(),int(self.quota.get())*1024**3)
     def refresh(self):
         try:
-            records=self.vault().records();self.records={r['id']:r for r in records}
+            v=self.vault();s=statistics(v);self.stats.set(f"{s['records']} records | {s['platforms']} platforms | {s['used']/1024**3:.3f} / {s['quota']/1024**3:.1f} GiB stored")
+            records=v.records();self.records={r['id']:r for r in records}
             self.table.delete(*self.table.get_children())
             for r in records:self.table.insert('', 'end',iid=r['id'],values=(r['game']['title'],r['game']['platform'],r['file']['size']))
         except Exception as e:messagebox.showerror('GameVault',str(e))
@@ -57,11 +81,17 @@ class Desktop:
         try:
             v=self.vault()
             if v.quota<0:raise ValueError('negative quota')
-            self.proc=subprocess.Popen([sys.executable,str(Path(__file__).with_name('node.py')),'--root',str(v.root),'--quota',str(v.quota),*self.peers.get().split()],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            s=self.settings();args=command(s);save(self.settings_path,s)
+            with open(self.settings_path.with_name('node.log'),'ab') as log:
+                self.proc=subprocess.Popen(args,stdout=log,stderr=subprocess.STDOUT)
+            self.running_secure=s['secure']
             self.status.set('Node starting on localhost:8080')
         except Exception as e:messagebox.showerror('GameVault',str(e))
     def stop(self):
-        if self.proc and self.proc.poll() is None:self.proc.terminate()
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:self.proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:self.proc.kill();self.proc.wait()
         self.status.set('Stopped')
     def poll(self):
         while not self.events.empty():

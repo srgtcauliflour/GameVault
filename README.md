@@ -67,3 +67,6 @@ Replication retries unavailable endpoints with bounded exponential backoff (5–
 
 ## v0.19 experimental independent relay
 Run relay.py with --tokens JSON mapping node fingerprints to random bearer secrets, --cert and --key. Run relay_agent.py --root data --token-file secret.txt https://relay.example/node/FINGERPRINT on a storage node. Configure that HTTPS URL and the actual node signing fingerprint in consumer pins. The agent polls outbound; the relay forwards only allowlisted preservation GETs, with eight outstanding jobs and eight-second wait limits. No arbitrary proxy or download endpoint. Multiple relay URLs can be polled, using the same secret; use independent trusted operators and separate agent processes for distinct secrets. Relay sees plaintext and can deny service; signed inventories and content hashes remain consumer-verified. No production rate limiting, end-to-end TLS, automatic relay selection or live integration validation yet. Do not expose to untrusted traffic until hardened.
+
+## v0.20 desktop settings
+Save settings to ~/.gamevault/desktop.json. Desktop shows local stored bytes and catalogue counts, selects existing TLS and pin files, and writes node output to ~/.gamevault/node.log. Server remains loopback-only. Secure explorer requires a certificate trusted for 127.0.0.1. Relay agent still CLI-only. No installer or GUI validation yet.
