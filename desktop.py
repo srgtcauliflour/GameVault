@@ -104,4 +104,8 @@ class Desktop:
             messagebox.showinfo('GameVault','Wait for the active operation to finish.');return
         self.stop();self.root.destroy()
 if __name__=='__main__':
-    root=tk.Tk();Desktop(root);root.mainloop()
+    if len(sys.argv)>1 and sys.argv[1]=='--node':
+        from node import main
+        del sys.argv[1];main()
+    else:
+        root=tk.Tk();Desktop(root);root.mainloop()
