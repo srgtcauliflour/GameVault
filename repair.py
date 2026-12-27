@@ -5,9 +5,8 @@ from peer import fetch
 def manifest_sizes(v):
     sizes={}
     for r in v.records():
-        file=r['file']
-        for i,h in enumerate(file['chunks']):
-            size=min(CHUNK,file['size']-i*CHUNK)
+        from manifests import segments
+        for h,size in segments(r):
             if h in sizes and sizes[h]!=size:raise ValueError('conflicting manifest sizes')
             sizes[h]=size
     return sizes
