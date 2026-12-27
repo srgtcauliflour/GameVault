@@ -11,12 +11,19 @@ def validate_inventory(n):
     if not isinstance(n.get('held'),dict) or not all(valid_hash(h) and type(s) is int and 0<s<=CHUNK for h,s in n['held'].items()):raise ValueError('inventory')
     return n
 
-def cycle(v,peers,replicas=5):
+def cycle(v,peers,replicas=5,pins=None):
     local=inventory(v);nodes={local['id']:local};sources={};pending={};errors=[]
     known={r['id'] for r in v.records()}
     for url in peers:
         try:
-            n=validate_inventory(json.loads(fetch(url,'/api/inventory',LIMIT)))
+            if pins is not None:
+                from auth import challenge,verify_inventory
+                if url not in pins:raise ValueError('untrusted peer URL')
+                nonce=challenge()
+                _,raw=verify_inventory(json.loads(fetch(url,'/api/signed-inventory?nonce='+nonce,LIMIT)),nonce,pins[url])
+                n=validate_inventory(raw)
+            else:
+                n=validate_inventory(json.loads(fetch(url,'/api/inventory',LIMIT)))
             if n['id'] in nodes:continue
             records=json.loads(fetch(url,'/api/records',LIMIT))
             if not isinstance(records,list):raise ValueError('records')

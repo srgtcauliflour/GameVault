@@ -21,3 +21,6 @@ Each cycle exchanges verified local inventories, imports ledger records, plans a
 
 ## LAN discovery (v0.5 experimental)
 On each trusted LAN machine run `python node.py --root data --host 0.0.0.0 --port 8080 --discover-lan`. UDP 45871 broadcasts every 15 seconds; peers expire after 90 seconds. Manual peer URLs remain supported. The combined process shares one quota. Discovery is opt-in, unauthenticated and IPv4 LAN only; never use on hostile networks or expose to the internet. No automatic eviction.
+
+## Signed inventories (v0.6)
+Install dependencies: `python -m pip install -r requirements.txt`. Obtain a local fingerprint with `python -c "from auth import *; from vault import Vault; n=challenge(); print(verify_inventory(sign_inventory(Vault('data'),n),n)[0])"`. Exchange fingerprints through a trusted channel. Create a JSON mapping peer URLs to fingerprints and pass `--pins pins.json` to node.py with explicit peer URLs. Fresh random challenges bind signed inventories to requests. Private keys live in the local SQLite database; protect the data directory. This does not encrypt HTTP or authenticate discovery, ledger authors or storage claims. Unpinned mode remains experimental and trusted-LAN only.

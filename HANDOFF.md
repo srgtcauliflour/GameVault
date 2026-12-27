@@ -6,3 +6,6 @@ Previous CI completed successfully. Added HTTP inventory endpoint, selective pul
 
 ## v0.5
 v0.4 push CI success. Added opt-in IPv4 UDP LAN discovery, bounded registry, expiry, source-address-derived URLs, and combined node server/replication CLI. Registry tests added; real broadcast and latest CI not yet verified. UUID identities remain unauthenticated. Next: signed identity and inventory, full-quota repair, secure transport, internet discovery and safe replica rebalancing.
+
+## v0.6
+v0.5 CI passed. Added persistent Ed25519 keys, domain-separated signed inventories, random request challenges, optional pinned verification in node runner, dependency and CI updates, and signature tests. UUID placement identity remains separate from key fingerprint. Discovery is unsigned; HTTP is unencrypted; signatures attest claims, not possession. New CI pending. Next: bind node identity to keys, authenticated discovery, TLS, proof of possession and repair tests. Protect SQLite private keys. No public deployment.

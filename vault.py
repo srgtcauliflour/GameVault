@@ -91,6 +91,11 @@ def server(v,host,port):
    path=urlparse(self.path).path
    try:
     if path=='/':b=Path(__file__).with_name('index.html').read_bytes();typ='text/html'
+    elif path=='/api/signed-inventory':
+     from auth import sign_inventory
+     from urllib.parse import parse_qs
+     nonce=parse_qs(urlparse(self.path).query).get('nonce',[''])[0]
+     b=canonical(sign_inventory(v,nonce));typ='application/json'
     elif path=='/api/inventory':
      from placement import inventory
      b=canonical(inventory(v));typ='application/json'
