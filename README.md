@@ -55,3 +55,6 @@ Node flags --max-download, --download-budget (bytes), --download-concurrency, --
 
 ## v0.16 desktop preview
 Run `python desktop.py` with Tk installed. Provides local catalogue, storage quota, import, local restore, node start/stop and browser explorer. Peer URLs are explicitly trusted legacy endpoints; secure pinned peer configuration remains CLI-only. No installer or GUI smoke test yet. Storage locking now uses msvcrt on Windows and flock on Unix. CI matrix expanded to Linux, Windows and macOS.
+
+## v0.17 cross-platform regression fix
+SQLite connections now close deterministically after commit or rollback. CI runs every OS/Python combination even if one fails. Windows validation pending.

@@ -39,3 +39,6 @@ v0.14 CI passed. Added configurable per-file/aggregate temporary download budget
 
 ## v0.16
 v0.15 CI passed. Added Tk desktop preview and cross-platform storage lock, expanded CI OS matrix. Desktop currently local-only server, legacy explicit peers, local restore, no archive UI, no persistent settings or secure peer management. GUI not tested. Next verify cross-platform CI, improve desktop and global networking.
+
+## v0.17
+v0.16 Linux passed; Windows 3.12 failed with 13 errors involving open SQLite handles during temporary directory cleanup. Other jobs cancelled by fail-fast. Changed Vault.conn to a closing transaction context manager, added close/rollback regression and disabled matrix fail-fast. Latest CI pending. Global networking deferred until baseline stabilises.

@@ -1,5 +1,6 @@
 import hashlib,json,sqlite3,os,time,urllib.request, argparse
 from pathlib import Path
+from contextlib import contextmanager
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,unquote
 CHUNK=1024*1024
@@ -11,7 +12,12 @@ class Vault:
  def __init__(self,root,quota=10*1024**3):
   self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True);self.chunks=self.root/'chunks';self.chunks.mkdir(exist_ok=True);self.quota=quota;self.db=self.root/'ledger.sqlite'
   with self.conn() as c:c.execute('CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, body TEXT NOT NULL)')
- def conn(self):return sqlite3.connect(self.db,timeout=30)
+ @contextmanager
+ def conn(self):
+  c=sqlite3.connect(self.db,timeout=30)
+  try:
+   with c:yield c
+  finally:c.close()
  def records(self):
   with self.conn() as c:return [json.loads(r[0]) for r in c.execute('SELECT body FROM records ORDER BY id')]
  def put(self,h,b):
