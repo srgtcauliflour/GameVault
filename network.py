@@ -11,7 +11,7 @@ def validate_inventory(n):
     if not isinstance(n.get('held'),dict) or not all(valid_hash(h) and type(s) is int and 0<s<=CHUNK for h,s in n['held'].items()):raise ValueError('inventory')
     return n
 
-def cycle(v,peers,replicas=10,pins=None):
+def cycle(v,peers,replicas=10,pins=None,populate=False):
     local=inventory(v);nodes={local['id']:local};sources={};pending={};errors=[]
     known={r['id'] for r in v.records()};reachable=[];fingerprints=set()
     for url in peers:
@@ -55,7 +55,19 @@ def cycle(v,peers,replicas=10,pins=None):
             chunks[h]=size
     planned=plan(chunks,list(nodes.values()),replicas)
     fetched=[];failed=[]
-    for h in planned['assignments'][local['id']]:
+    assigned=planned['assignments'][local['id']]
+    if populate:
+        from policy import contribution,population_candidates
+        status=contribution(chunks,local['held'],v.quota)
+        available={h:s for i in sources for h,s in nodes[i]['held'].items() if chunks.get(h)==s}
+        remaining=max(0,status['required']-status['populated']-sum(chunks[h] for h in assigned))
+        free=planned['free'][local['id']]
+        selected=set(assigned)
+        for h in population_candidates(chunks,local['held'],available):
+            if remaining<=0:break
+            if h in selected or chunks[h]>free:continue
+            assigned.append(h);selected.add(h);remaining-=chunks[h];free-=chunks[h]
+    for h in assigned:
         for i,url in sorted(sources.items()):
             if nodes[i]['held'].get(h)!=chunks[h]:continue
             try:
