@@ -24,3 +24,6 @@ Added signed archive manifests, pinned HTTPS mirror verification, optional ledge
 
 ## v0.11
 Added signed expiring peer advertisements, persistent bounded candidate directory, /api/peers endpoint, pinned-peer exchange and secure node advertisement flags. Manual trust promotion intentionally retained to avoid arbitrary outbound connections from untrusted referrals. Existing periodic replication retries configured peers. No manual CI/tests per user request. NAT traversal, automatic safe discovery, archive publishing and explorer overhaul pending. Next: archive publishing/export workflow and explorer integration, plus later networking hardening.
+
+## v0.12
+User re-enabled testing. v0.11 push CI passed. Added explicit local Git archive publishing preparation with size guard, complete snapshot requirement, signed manifest and selected-path staging. Added regression tests for signed archive recovery and peer directory expiry/tampering. Latest CI pending. No live archive published; no automatic remote writes, large archive partitioning, NAT traversal or safe automatic trust promotion. Next: partitioned archive manifests and explorer downloads, then public network hardening.
