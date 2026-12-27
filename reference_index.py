@@ -27,5 +27,21 @@ def lookup(v,fingerprint):
                 candidates[key]=json.loads(body)
     result=match(fingerprint,[candidates[k] for k in sorted(candidates)])
     titles=sorted({m['reference'].get('title','') for m in result['matches']} - {''})
+    from release_hints import classify
+    for m in result['matches']:m['hints']=classify(m['reference'].get('title',''))
     result.update(candidate_titles=titles,metadata_disagreement=len(titles)>1)
+    return result
+
+def catalogue_claims(v,records):
+    """Only SHA-256 references can be linked without reconstructing the binary."""
+    result={}
+    for r in records:
+        f=r['file'];h=f['sha256']
+        if h in result:continue
+        with v.conn() as c:
+            init(c)
+            rows=c.execute('SELECT e.body FROM reference_hashes h JOIN reference_entries e ON e.id=h.entry_id WHERE h.kind=? AND h.hash=? AND h.size=? ORDER BY e.id LIMIT 101',('sha256',h,f['size'])).fetchall()
+        from release_hints import classify
+        claims=[json.loads(row[0]) for row in rows[:100]]
+        result[h]=dict(claims=[dict(reference=e,hints=classify(e.get('title','')),strength='sha256-claim') for e in claims],truncated=len(rows)>100,authenticity='unverified')
     return result
