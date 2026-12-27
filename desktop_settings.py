@@ -31,7 +31,7 @@ def command(s):
         pins=json.loads(Path(s['pins']).read_text(encoding='utf-8'))
         if not isinstance(pins,dict) or not all(u.startswith('https://') and valid_hash(fp) for u,fp in pins.items()) or any(u not in pins for u in peers):raise ValueError('invalid or missing HTTPS pins')
         args+=['--secure','--pins',s['pins'],'--tls-cert',s['cert'],'--tls-key',s['key']]
-    return args+['--']+peers
+    return args+['--populate','--contribution-gate','--']+peers
 def statistics(v):
     records=v.records();used=sum(p.stat().st_size for p in v.chunks.iterdir() if valid_hash(p.name) and p.is_file())
     return dict(records=len(records),platforms=len({r['game']['platform'] for r in records}),used=used,quota=v.quota)
