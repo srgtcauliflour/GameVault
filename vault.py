@@ -21,29 +21,35 @@ class Vault:
  def records(self):
   with self.conn() as c:return [json.loads(r[0]) for r in c.execute('SELECT body FROM records ORDER BY id')]
  def put(self,h,b):
+  from locking import storage_lock
+  with storage_lock(self.root/'storage.lock'):
+   self._put_locked(h,b)
+ def _put_locked(self,h,b):
   if not valid_hash(h) or H(b)!=h or not 0<len(b)<=CHUNK:raise ValueError('invalid chunk')
   p=self.chunks/h
   if p.exists() and H(p.read_bytes())==h:return
   import tempfile
-  from locking import storage_lock
-  with storage_lock(self.root/'storage.lock'):
-   if p.exists() and H(p.read_bytes())==h:return
-   used=sum(f.stat().st_size for f in self.chunks.iterdir() if valid_hash(f.name))
-   if used-(p.stat().st_size if p.exists() else 0)+len(b)>self.quota:raise ValueError('quota exceeded')
-   with tempfile.NamedTemporaryFile(dir=self.chunks,delete=False) as f:f.write(b);tmp=f.name
+  used=sum(f.stat().st_size for f in self.chunks.iterdir() if valid_hash(f.name))
+  if used-(p.stat().st_size if p.exists() else 0)+len(b)>self.quota:raise ValueError('quota exceeded')
+  tmp=None
+  try:
+   with tempfile.NamedTemporaryFile(dir=self.chunks,delete=False) as f:
+    tmp=f.name;f.write(b);f.flush();os.fsync(f.fileno())
    os.replace(tmp,p)
+  finally:
+   if tmp is not None:Path(tmp).unlink(missing_ok=True)
  def get(self,h):
   if not valid_hash(h):raise ValueError('invalid hash')
   b=(self.chunks/h).read_bytes()
   if H(b)!=h:raise ValueError('corrupt chunk')
   return b
  def accept(self,r):
-  if set(r)!= {'id','version','parents','game','file','rights'}:raise ValueError('record fields')
+  if not isinstance(r,dict) or set(r)!= {'id','version','parents','game','file','rights'}:raise ValueError('record fields')
   body={k:v for k,v in r.items() if k!='id'}
   if r['id']!=digest(body) or r['version'] not in (1,2):raise ValueError('record hash/version')
   p=r['parents'];g=r['game'];f=r['file']
-  if not isinstance(p,list) or len(p)>1024 or p!=sorted(set(p)) or not all(map(valid_hash,p)):raise ValueError('parents')
-  if set(g)!= {'title','platform','region','revision'} or not all(isinstance(v,str) and 0<len(v)<=256 for v in g.values()):raise ValueError('metadata')
+  if not isinstance(p,list) or len(p)>1024 or not all(map(valid_hash,p)) or p!=sorted(set(p)):raise ValueError('parents')
+  if not isinstance(g,dict) or set(g)!= {'title','platform','region','revision'} or not all(isinstance(v,str) and 0<len(v)<=256 for v in g.values()):raise ValueError('metadata')
   if r['rights'] not in ('public-domain','open-license','authorized'):raise ValueError('rights')
   from manifests import segments
   segments(r)
@@ -99,11 +105,13 @@ class Vault:
    if content_defined:file.update(lengths=lengths,algorithm='gear-v1')
    body=dict(version=2 if content_defined else 1,parents=self.heads(),game=game,file=file,rights=rights);r=dict(body,id=digest(body))
    segments(r)
-   used=sum(p.stat().st_size for p in self.chunks.iterdir() if valid_hash(p.name))
-   extra=sum(p.stat().st_size-((self.chunks/p.name).stat().st_size if (self.chunks/p.name).exists() else 0) for p in staged.iterdir())
-   if used+extra>self.quota:raise ValueError('quota exceeded')
-   for p in staged.iterdir():self.put(p.name,p.read_bytes())
-   self.accept(r);return r
+   from locking import storage_lock
+   with storage_lock(self.root/'storage.lock'):
+    used=sum(p.stat().st_size for p in self.chunks.iterdir() if valid_hash(p.name))
+    extra=sum(p.stat().st_size-((self.chunks/p.name).stat().st_size if (self.chunks/p.name).exists() else 0) for p in staged.iterdir())
+    if used+extra>self.quota:raise ValueError('quota exceeded')
+    for p in staged.iterdir():self._put_locked(p.name,p.read_bytes())
+    self.accept(r);return r
  def restore(self,r,path):
   sha=hashlib.sha256();size=0;tmp=Path(str(path)+'.partial')
   try:
