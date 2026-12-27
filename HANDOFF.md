@@ -63,3 +63,6 @@ Added participation.py and regression tests for authenticated pinned identity de
 
 ## v0.23
 Added signed portable observation envelopes, bounded local SQLite history, explicit observer trust, conflict/replay checks and tests. Manual exchange only; automatic peer gossip, corroboration, growing-ledger coverage and retirement evidence remain pending. 20,000-report/35-day limits are implementation defaults and may not retain full high-frequency multi-observer history. CI pending. Next relay security hardening.
+
+## v0.24 relay resource protection
+Bounded TLS worker pool (32), handshake inside worker, socket inactivity timeout 10 seconds, global request admission 100/s burst 200, public retrieval admission 20/s burst 40, shared payload admission 8 MiB/s burst 32 MiB, byte-based constant-time bearer comparison. Token bucket regression test added. Limits are fixed defaults, not measured throughput or strict wire bandwidth caps. Global buckets can be monopolized; no per-IP fairness, reserved agent workers, absolute connection deadline or live TLS load tests. Relay remains experimental; deploy only behind additional trusted ingress protections. CI pending. Next automated bootstrap archive staging.
