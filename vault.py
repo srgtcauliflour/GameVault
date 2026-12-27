@@ -54,6 +54,10 @@ class Vault:
  def heads(self):
   rs=self.records();return sorted({r['id'] for r in rs}-{p for r in rs for p in r['parents']})
  def add(self,path,game,rights,content_defined=True):
+  from locking import storage_lock
+  with storage_lock(self.root/'ingestion.lock'):
+   return self._add(path,game,rights,content_defined)
+ def _add(self,path,game,rights,content_defined=True):
   if not isinstance(game,dict) or set(game)!={'title','platform','region','revision'} or not all(isinstance(x,str) and 0<len(x)<=256 for x in game.values()):raise ValueError('metadata')
   if rights not in ('public-domain','open-license','authorized'):raise ValueError('rights')
   # Check exact content before writing alternative segmentation.
@@ -77,7 +81,7 @@ class Vault:
    record=dict(body,id=digest(body));self.accept(record);return record
   hashes=[];sha=hashlib.sha256();size=0;lengths=[]
   import tempfile
-  with tempfile.TemporaryDirectory(dir=self.root) as staging:
+  with tempfile.TemporaryDirectory(dir=self.root,prefix='ingest-') as staging:
    staged=Path(staging)
    with open(path,'rb') as f:
     if content_defined:
