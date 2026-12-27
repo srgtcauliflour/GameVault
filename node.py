@@ -9,6 +9,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3)
     p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=8080)
+    p.add_argument('--contribution-gate',action='store_true',help='Require local contribution for local game downloads')
     p.add_argument('--populate',action='store_true',help='Populate local contribution from reachable peers')
     p.add_argument('--replicas',type=int,default=10);p.add_argument('--interval',type=float,default=30)
     p.add_argument('--discover-lan',action='store_true',help='Trust unauthenticated LAN advertisements')
@@ -50,7 +51,7 @@ def main():
         from directory import endpoint
         endpoint(a.advertise)
     with ExitStack() as stack:
-        s=stack.enter_context(server(v,a.host,a.port,pins=pins,mirrors=mirrors,max_download=a.max_download,download_budget=a.download_budget,concurrency=a.download_concurrency,health_state=health_state))
+        s=stack.enter_context(server(v,a.host,a.port,pins=pins,mirrors=mirrors,max_download=a.max_download,download_budget=a.download_budget,concurrency=a.download_concurrency,health_state=health_state,contribution_gate=a.contribution_gate))
         if a.tls_cert:
             ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.minimum_version=ssl.TLSVersion.TLSv1_2
             ctx.load_cert_chain(a.tls_cert,a.tls_key);s.socket=ctx.wrap_socket(s.socket,server_side=True)
