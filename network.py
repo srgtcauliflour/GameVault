@@ -60,7 +60,7 @@ def cycle(v,peers,replicas=10,pins=None,populate=False):
         from policy import contribution,population_candidates
         status=contribution(chunks,local['held'],v.quota)
         available={h:s for i in sources for h,s in nodes[i]['held'].items() if chunks.get(h)==s}
-        remaining=max(0,status['required']-status['populated']-sum(chunks[h] for h in assigned))
+        remaining=max(0,min(v.quota,status['catalogue_bytes'])-status['populated']-sum(chunks[h] for h in assigned))
         free=planned['free'][local['id']]
         selected=set(assigned)
         for h in population_candidates(chunks,local['held'],available):
