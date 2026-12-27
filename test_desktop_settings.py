@@ -15,3 +15,13 @@ class SettingsTests(unittest.TestCase):
             self.assertRaises(ValueError,command,s)
             v=Vault(d);v.put(H(b'abc'),b'abc')
             self.assertEqual(statistics(v)['used'],3)
+
+class FrozenCommandTests(unittest.TestCase):
+    def test_frozen_dispatch(self):
+        from unittest.mock import patch
+        import sys
+        from desktop_settings import command,defaults
+        with patch.object(sys,'frozen',True,create=True):
+            args=command(defaults())
+        self.assertEqual(args[:2],[sys.executable,'--node'])
+        self.assertIn('--root',args)
