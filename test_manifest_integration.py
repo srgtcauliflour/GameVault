@@ -12,7 +12,7 @@ class Integration(unittest.TestCase):
             p=Path(d);a=Vault(p/'a');b=Vault(p/'b')
             data=random.Random(29).randbytes(2*1024*1024);src=p/'source';src.write_bytes(data)
             game=dict(title='Synthetic',platform='Test',region='USA',revision='1')
-            old=a.add(src,game,'authorized')
+            old=a.add(src,game,'authorized',False)
             src.write_bytes(b'insert'+data);game=dict(game,revision='2')
             new=a.add(src,game,'authorized',True)
             self.assertEqual((old['version'],new['version']),(1,2))
