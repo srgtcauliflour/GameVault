@@ -11,7 +11,7 @@ def validate_inventory(n):
     if not isinstance(n.get('held'),dict) or not all(valid_hash(h) and type(s) is int and 0<s<=CHUNK for h,s in n['held'].items()):raise ValueError('inventory')
     return n
 
-def cycle(v,peers,replicas=5,pins=None):
+def cycle(v,peers,replicas=10,pins=None):
     local=inventory(v);nodes={local['id']:local};sources={};pending={};errors=[]
     known={r['id'] for r in v.records()};reachable=[];fingerprints=set()
     for url in peers:
@@ -70,7 +70,7 @@ def cycle(v,peers,replicas=5,pins=None):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser()
-    p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3);p.add_argument('--replicas',type=int,default=5);p.add_argument('--interval',type=float,default=30);p.add_argument('--once',action='store_true');p.add_argument('peers',nargs='+')
+    p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3);p.add_argument('--replicas',type=int,default=10);p.add_argument('--interval',type=float,default=30);p.add_argument('--once',action='store_true');p.add_argument('peers',nargs='+')
     a=p.parse_args()
     if min(a.replicas,a.interval)<=0 or a.quota<0:p.error('invalid settings')
     v=Vault(a.root,a.quota)
