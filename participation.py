@@ -9,7 +9,7 @@ from peer import fetch
 from repair import manifest_sizes
 from cryptography.hazmat.primitives.serialization import Encoding,PublicFormat
 
-def observe(v,pins,budget=32,workers=8,replicas=5):
+def observe(v,pins,budget=32,workers=8,replicas=10):
     if not isinstance(pins,dict) or len(pins)>4096 or not 1<=workers<=16 or not 0<=budget<=4096 or replicas<1:raise ValueError('invalid observation limits')
     for url,fp in pins.items():
         u=urlsplit(url)
