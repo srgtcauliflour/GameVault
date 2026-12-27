@@ -57,3 +57,6 @@ Added desktop settings validation/atomic persistence, secure launch configuratio
 
 ## v0.21
 User clarified GitHub fallback is temporary until 1,000 continuously active users. Added bootstrap.py capacity partition planner and conservative retirement review evaluator, with tests. Proposed 30-day/5-minute/five-replica defaults are not user-approved; evidence currently operator supplied, not authenticated or collected automatically. Stable ledger snapshot required throughout review (conservative, may block growing ledger). No deletion, automatic publishing, actual repositories or network-wide census. Next implement verified observation collection and incremental staging, then review policy with user. Prior CI pending.
+
+## v0.22
+Added participation.py and regression tests for authenticated pinned identity deduplication and remote segment retrieval. Local observation only, not global census or authenticated historical telemetry. Archive retirement remains manual and blocked on trustworthy sustained evidence. No relay hardening in this milestone. CI pending. Next: scalable distributed observation, stable growing-ledger evidence, relay hardening and release packaging.
