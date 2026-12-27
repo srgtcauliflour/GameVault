@@ -1,0 +1,43 @@
+"""Verified reconstruction from local storage, pinned peers and signed mirrors."""
+import tempfile,json,hashlib
+from vault import CHUNK,H
+from peer import fetch
+from auth import challenge,verify_inventory
+from mirror import verify
+from network import LIMIT,validate_inventory
+
+def reconstruct(v,record,pins=None,mirrors=None):
+    sources=[];archives=[]
+    for url,pin in sorted((pins or {}).items()):
+        try:
+            if not url.startswith('https://'):continue
+            nonce=challenge()
+            _,raw=verify_inventory(json.loads(fetch(url,'/api/signed-inventory?nonce='+nonce,LIMIT)),nonce,pin)
+            sources.append((url,validate_inventory(raw)['held']))
+        except (OSError,ValueError,TypeError,KeyError):continue
+    for url,pin in sorted((mirrors or {}).items()):
+        try:
+            if not url.startswith('https://'):continue
+            archives.append((url,verify(json.loads(fetch(url,'/signed-manifest.json',LIMIT)),pin)['chunks']))
+        except (OSError,ValueError,TypeError,KeyError):continue
+    out=tempfile.TemporaryFile();sha=hashlib.sha256();total=0
+    try:
+        for i,h in enumerate(record['file']['chunks']):
+            size=min(CHUNK,record['file']['size']-i*CHUNK)
+            try:
+                b=v.get(h)
+                if len(b)!=size:raise ValueError('size')
+            except (OSError,ValueError):
+                b=None
+                candidates=[(u,'/chunks/'+h) for u,held in sources if held.get(h)==size]
+                candidates += [(u,'/'+entries[h]['path']) for u,entries in archives if h in entries and entries[h]['size']==size]
+                for u,path in candidates:
+                    try:
+                        raw=fetch(u,path,CHUNK)
+                        if len(raw)==size and H(raw)==h:b=raw;break
+                    except (OSError,ValueError):continue
+                if b is None:raise ValueError('unavailable segment '+h)
+            out.write(b);sha.update(b);total+=len(b)
+        if total!=record['file']['size'] or sha.hexdigest()!=record['file']['sha256']:raise ValueError('file integrity failure')
+        out.seek(0);return out
+    except BaseException:out.close();raise

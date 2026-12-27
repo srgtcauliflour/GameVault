@@ -85,7 +85,9 @@ class Vault:
    except (OSError,ValueError):missing.append(h)
   return missing
 
-def server(v,host,port):
+def server(v,host,port,pins=None,mirrors=None):
+ import shutil,threading
+ download_slots=threading.BoundedSemaphore(2)
  class Handler(BaseHTTPRequestHandler):
   def do_GET(self):
    path=urlparse(self.path).path
@@ -102,6 +104,18 @@ def server(v,host,port):
     elif path=='/api/inventory':
      from placement import inventory
      b=canonical(inventory(v));typ='application/json'
+    elif path.startswith('/download/'):
+     rid=path.split('/')[-1]
+     r=next((r for r in v.records() if r['id']==rid),None)
+     if r is None:self.send_error(404);return
+     if r['file']['size']>2*1024**3:self.send_error(413);return
+     if not download_slots.acquire(blocking=False):self.send_error(503);return
+     try:
+      from downloads import reconstruct
+      with reconstruct(v,r,pins,mirrors) as stream:
+       self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(r['file']['size']));self.send_header('Content-Disposition','attachment; filename="'+rid+'.bin"');self.end_headers();shutil.copyfileobj(stream,self.wfile)
+     finally:download_slots.release()
+     return
     elif path=='/api/records':b=canonical(v.records());typ='application/json'
     elif path.startswith('/chunks/'):b=v.get(path.split('/')[-1]);typ='application/octet-stream'
     else:self.send_error(404);return

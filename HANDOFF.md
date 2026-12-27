@@ -27,3 +27,6 @@ Added signed expiring peer advertisements, persistent bounded candidate director
 
 ## v0.12
 User re-enabled testing. v0.11 push CI passed. Added explicit local Git archive publishing preparation with size guard, complete snapshot requirement, signed manifest and selected-path staging. Added regression tests for signed archive recovery and peer directory expiry/tampering. Latest CI pending. No live archive published; no automatic remote writes, large archive partitioning, NAT traversal or safe automatic trust promotion. Next: partitioned archive manifests and explorer downloads, then public network hardening.
+
+## v0.13
+v0.12 CI passed. Added explorer redesign, server-side verified multi-source reconstruction, node integration and local/missing download regression test. Latest CI pending. No browser or live multi-peer download test yet. Static export needs separate download UX; 2 GiB and two concurrent requests are conservative temporary disk guards. Partitioned archives, incremental publishing, NAT traversal and desktop remain pending.

@@ -43,3 +43,6 @@ Secure nodes may use `--advertise https://node.example:8080 --peer-exchange` to 
 
 ## v0.12 archive publishing preparation
 Use a dedicated archive Git checkout, containing only content authorised for public redistribution. Run `python publish.py --root data /path/to/archive-checkout`, review the staged changes, then commit and push with Git yourself. The tool refuses incomplete snapshots and defaults to a 500 MiB unique payload cap; this is a conservative local guard, not a GitHub quota guarantee. Use a commit-pinned raw HTTPS base URL as a mirror. No credentials are copied or remote repositories created. Large archives still need partitioned catalogues and independent storage.
+
+## v0.13 explorer and verified downloads
+The redesigned explorer provides platform filtering, title search, size sorting and ledger statistics. The node /download/<record-id> route reconstructs into a temporary file, verifying every segment and the whole file before serving. Sources are local storage, pinned HTTPS peers and signed mirrors. Initial limits: two concurrent downloads and 2 GiB per file; temporary disk use is separate from preservation quota. The static export does not support this server route. Rights declarations are not independently verified. Partitioned catalogues remain pending.
