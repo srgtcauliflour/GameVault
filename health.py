@@ -6,7 +6,7 @@ from network import validate_inventory,LIMIT
 from auth import challenge,verify_inventory
 from repair import manifest_sizes
 
-def inspect(v,pins,budget=32,replicas=5):
+def inspect(v,pins,budget=32,replicas=10):
     if not 0<=budget<=4096 or replicas<1:raise ValueError('invalid audit settings')
     sizes=manifest_sizes(v);local=set();claims={h:set() for h in sizes};verified={h:set() for h in sizes};failed=[];candidates=[];seen=set()
     for h,size in sizes.items():
@@ -43,6 +43,6 @@ def inspect(v,pins,budget=32,replicas=5):
     return dict(target=replicas,remote_checks=min(budget,len(candidates)),segments=counts,games=games,failures=failed)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--root',default='data');p.add_argument('--pins',required=True);p.add_argument('--budget',type=int,default=32);p.add_argument('--replicas',type=int,default=5);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--root',default='data');p.add_argument('--pins',required=True);p.add_argument('--budget',type=int,default=32);p.add_argument('--replicas',type=int,default=10);a=p.parse_args()
     with open(a.pins) as f:pins=json.load(f)
     print(json.dumps(inspect(Vault(a.root),pins,a.budget,a.replicas),indent=2))
