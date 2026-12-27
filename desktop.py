@@ -4,6 +4,7 @@ from tkinter import ttk,filedialog,messagebox,simpledialog
 import subprocess,sys,threading,queue,webbrowser
 from pathlib import Path
 from vault import Vault
+from policy import local_contribution,MIN_STORAGE
 from desktop_settings import defaults,load,save,command,statistics
 class Desktop:
     def __init__(self,root):
@@ -13,7 +14,7 @@ class Desktop:
         try:s=load(self.settings_path)
         except (OSError,ValueError,TypeError) as e:messagebox.showerror('Settings',str(e));s=defaults()
         self.path.set(s['root']);self.quota.set(str(s['quota']));self.peers.set(s['peers'])
-        self.pins=tk.StringVar(value=s['pins']);self.cert=tk.StringVar(value=s['cert']);self.key=tk.StringVar(value=s['key']);self.secure=tk.BooleanVar(value=s['secure']);self.stats=tk.StringVar()
+        self.pins=tk.StringVar(value=s['pins']);self.cert=tk.StringVar(value=s['cert']);self.key=tk.StringVar(value=s['key']);self.secure=tk.BooleanVar(value=s['secure']);self.stats=tk.StringVar();self.contribution=tk.StringVar()
         self.running_secure=False
         panel=ttk.Frame(root,padding=16);panel.pack(fill='both',expand=True)
         ttk.Label(panel,text='GAMEVAULT',font=('TkDefaultFont',22,'bold')).pack(anchor='w')
@@ -25,6 +26,7 @@ class Desktop:
             ttk.Entry(line,textvariable=var).pack(side='left',fill='x',expand=True)
             ttk.Button(line,text='Browse',command=lambda v=var:self.choose(v)).pack(side='left')
         ttk.Label(panel,textvariable=self.stats).pack(anchor='w',pady=6)
+        ttk.Label(panel,textvariable=self.contribution).pack(anchor='w')
         bar=ttk.Frame(panel);bar.pack(fill='x',pady=12)
         for label,fn in [('Start node',self.start),('Stop',self.stop),('Import game',self.add),('Restore',self.restore),('Refresh',self.refresh),('Explorer',self.explorer),('Save settings',self.save_settings)]:
             ttk.Button(bar,text=label,command=fn).pack(side='left')
@@ -46,6 +48,7 @@ class Desktop:
     def refresh(self):
         try:
             v=self.vault();s=statistics(v);self.stats.set(f"{s['records']} records | {s['platforms']} platforms | {s['used']/1024**3:.3f} / {s['quota']/1024**3:.1f} GiB stored")
+            c=local_contribution(v);self.contribution.set(f"Verified contribution: {c['populated']/1e9:.3f} / {c['required']/1e9:.3f} GB | Downloads: {'Unlocked' if c['eligible'] else 'Locked'}")
             records=v.records();self.records={r['id']:r for r in records}
             self.table.delete(*self.table.get_children())
             for r in records:self.table.insert('', 'end',iid=r['id'],values=(r['game']['title'],r['game']['platform'],r['file']['size']))
@@ -73,6 +76,8 @@ class Desktop:
     def restore(self):
         selected=self.table.selection()
         if not selected or self.busy:return
+        if not local_contribution(self.vault())['eligible']:
+            messagebox.showinfo('Contribution required','Allocate 50 GB and populate the required verified data first.');return
         p=filedialog.asksaveasfilename()
         if p:
             v=self.vault();r=self.records[selected[0]];self.work(lambda:v.restore(r,p))
@@ -80,7 +85,7 @@ class Desktop:
         if self.proc and self.proc.poll() is None:return
         try:
             v=self.vault()
-            if v.quota<0:raise ValueError('negative quota')
+            if v.quota<MIN_STORAGE:raise ValueError('Allocate at least 50 GB to participate')
             s=self.settings();args=command(s);save(self.settings_path,s)
             with open(self.settings_path.with_name('node.log'),'ab') as log:
                 self.proc=subprocess.Popen(args,stdout=log,stderr=subprocess.STDOUT)
