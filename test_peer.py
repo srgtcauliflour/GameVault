@@ -9,7 +9,7 @@ class PeerTests(unittest.TestCase):
             root = Path(d)
             a,b,c = [Vault(root/x) for x in 'abc']
             for node, name in [(a,'A'),(b,'B')]:
-                p = root/name; p.write_bytes(name.encode())
+                p = root/(name+'.rom'); p.write_bytes(name.encode())
                 node.add(p, dict(title=name,platform='Demo',region='World',revision='1'),'authorized')
             def fetch(peer,path,limit):
                 node = {'a':a,'b':b}[peer]

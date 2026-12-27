@@ -42,3 +42,6 @@ v0.15 CI passed. Added Tk desktop preview and cross-platform storage lock, expan
 
 ## v0.17
 v0.16 Linux passed; Windows 3.12 failed with 13 errors involving open SQLite handles during temporary directory cleanup. Other jobs cancelled by fail-fast. Changed Vault.conn to a closing transaction context manager, added close/rollback regression and disabled matrix fail-fast. Latest CI pending. Global networking deferred until baseline stabilises.
+
+## v0.17.1
+v0.17 Linux passed; Windows 3.12 reduced to one failure, caused by test fixture names A/B colliding with a/b directories on case-insensitive filesystems. Renamed fixture files to A.rom/B.rom. Windows 3.10 also failed; macOS results pending at time of diagnosis. New CI required before claiming cross-platform support.

@@ -58,3 +58,6 @@ Run `python desktop.py` with Tk installed. Provides local catalogue, storage quo
 
 ## v0.17 cross-platform regression fix
 SQLite connections now close deterministically after commit or rollback. CI runs every OS/Python combination even if one fails. Windows validation pending.
+
+### v0.17.1
+Corrected case-insensitive filesystem collision in the multi-source test fixture (A/B files versus a/b directories). No protocol changes.
