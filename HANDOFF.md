@@ -18,3 +18,6 @@ v0.7 CI passed. Added bounded random retrieval audits of pinned peers, fingerpri
 
 ## v0.9
 Added optional TLS listener and strict secure-mode pinned HTTPS configuration, redirect rejection, and hash-prefix static archive staging/verification. User requested deferring CI and other tests; latest changes unverified. Existing CI may trigger automatically on push. No GitHub archive upload, global discovery, NAT traversal, signed mirror manifest or inbound access control. Next: mirror import/fallback, authenticated discovery and public networking hardening. Keep legacy trusted-LAN mode separate.
+
+## v0.10
+Added signed archive manifests, pinned HTTPS mirror verification, optional ledger import, bounded multi-mirror recovery and node fallback for failed assigned/corrupt segments. No manual CI/tests per user request. Global discovery, NAT traversal, archive publishing, freshness/rollback protection and web integration remain pending. Next implement authenticated peer exchange and explorer recovery UX. Do not claim production readiness.

@@ -13,6 +13,8 @@ def main():
     p.add_argument('--discover-lan',action='store_true',help='Trust unauthenticated LAN advertisements')
     p.add_argument('--pins',help='JSON file mapping trusted peer URLs to SHA256 public key fingerprints')
     p.add_argument('--tls-cert');p.add_argument('--tls-key');p.add_argument('--secure',action='store_true')
+    p.add_argument('--mirrors',help='JSON mapping HTTPS archive URLs to trusted signing fingerprints')
+    p.add_argument('--mirror-budget',type=int,default=32)
     p.add_argument('peers',nargs='*');a=p.parse_args()
     pins=None
     if a.pins:
@@ -22,6 +24,11 @@ def main():
     if a.discover_lan and a.host!='0.0.0.0':p.error('LAN discovery requires explicit --host 0.0.0.0')
     if bool(a.tls_cert)!=bool(a.tls_key):p.error('TLS requires certificate and key')
     if a.secure and (not a.tls_cert or pins is None or a.discover_lan or any(not u.startswith('https://') or u not in pins for u in a.peers)):p.error('secure mode requires TLS, pinned HTTPS peers and no unsigned discovery')
+    mirrors=None
+    if a.mirrors:
+        with open(a.mirrors) as fp:mirrors=json.load(fp)
+        if not isinstance(mirrors,dict) or not all(isinstance(k,str) and k.startswith('https://') and isinstance(v,str) and len(v)==64 for k,v in mirrors.items()):p.error('invalid mirrors')
+    if not 0<=a.mirror_budget<=4096:p.error('invalid mirror budget')
     v=Vault(a.root,a.quota)
     with ExitStack() as stack:
         s=stack.enter_context(server(v,a.host,a.port))
@@ -34,7 +41,11 @@ def main():
         try:
             while True:
                 peers=sorted(set(a.peers+(d.registry.urls() if d else [])))
-                print(json.dumps(cycle(v,peers,a.replicas,pins=pins)),flush=True)
+                result=cycle(v,peers,a.replicas,pins=pins)
+                if mirrors:
+                    from mirror import recover
+                    result['archive']=recover(v,mirrors,a.mirror_budget,only=set(result['failed']+result['repair_failed']))
+                print(json.dumps(result),flush=True)
                 threading.Event().wait(a.interval)
         except KeyboardInterrupt:pass
 if __name__=='__main__':main()
