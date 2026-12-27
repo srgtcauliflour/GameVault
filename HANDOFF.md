@@ -9,3 +9,6 @@ v0.4 push CI success. Added opt-in IPv4 UDP LAN discovery, bounded registry, exp
 
 ## v0.6
 v0.5 CI passed. Added persistent Ed25519 keys, domain-separated signed inventories, random request challenges, optional pinned verification in node runner, dependency and CI updates, and signature tests. UUID placement identity remains separate from key fingerprint. Discovery is unsigned; HTTP is unencrypted; signatures attest claims, not possession. New CI pending. Next: bind node identity to keys, authenticated discovery, TLS, proof of possession and repair tests. Protect SQLite private keys. No public deployment.
+
+## v0.7
+v0.6 CI passed. Added local manifest audit and corruption-first repair integrated into selective cycles. Added HTTP test for same-size corruption at full logical quota and replacement from a secondary replica after original source shuts down. Updated prior HTTP test to expect repaired field. Latest CI pending. No deletion, proof of remote possession, encrypted transport or global discovery yet. Next: possession challenges and network health, then internet transport/discovery and archive mirrors.

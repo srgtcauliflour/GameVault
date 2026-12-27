@@ -1,0 +1,35 @@
+"""Local integrity audit and conservative repair without eviction."""
+from vault import CHUNK
+from peer import fetch
+
+def manifest_sizes(v):
+    sizes={}
+    for r in v.records():
+        file=r['file']
+        for i,h in enumerate(file['chunks']):
+            size=min(CHUNK,file['size']-i*CHUNK)
+            if h in sizes and sizes[h]!=size:raise ValueError('conflicting manifest sizes')
+            sizes[h]=size
+    return sizes
+
+def audit(v):
+    healthy=[];corrupt=[];absent=[]
+    for h,size in manifest_sizes(v).items():
+        try:
+            if len(v.get(h))!=size:raise ValueError('size mismatch')
+            healthy.append(h)
+        except FileNotFoundError:absent.append(h)
+        except (OSError,ValueError):corrupt.append(h)
+    return dict(healthy=sorted(healthy),corrupt=sorted(corrupt),absent=sorted(absent))
+
+def repair_corrupt(v,peers):
+    sizes=manifest_sizes(v);result=dict(repaired=[],failed=[])
+    for h in audit(v)['corrupt']:
+        for url in peers:
+            try:
+                b=fetch(url,'/chunks/'+h,CHUNK)
+                if len(b)!=sizes[h]:raise ValueError('size mismatch')
+                v.put(h,b);result['repaired'].append(h);break
+            except (OSError,ValueError):continue
+        else:result['failed'].append(h)
+    return result

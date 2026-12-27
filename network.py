@@ -41,6 +41,9 @@ def cycle(v,peers,replicas=5,pins=None):
             except (ValueError,TypeError,KeyError,AttributeError) as e:errors.append(str(e))
             del pending[h];progress=True
         if not progress:break
+    from repair import repair_corrupt
+    repair=repair_corrupt(v,list(sources.values()))
+    local=inventory(v);nodes[local['id']]=local
     chunks={}
     for r in v.records():
         f=r['file']
@@ -61,7 +64,7 @@ def cycle(v,peers,replicas=5,pins=None):
         else:failed.append(h)
     nodes[local['id']]=inventory(v)
     actual={h:replicas-sum(n['held'].get(h)==size for n in nodes.values()) for h,size in chunks.items()}
-    return dict(fetched=fetched,failed=failed,deficits={h:d for h,d in actual.items() if d>0},unresolved=list(pending),errors=errors)
+    return dict(repaired=repair['repaired'],repair_failed=repair['failed'],fetched=fetched,failed=failed,deficits={h:d for h,d in actual.items() if d>0},unresolved=list(pending),errors=errors)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser()

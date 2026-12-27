@@ -24,3 +24,6 @@ On each trusted LAN machine run `python node.py --root data --host 0.0.0.0 --por
 
 ## Signed inventories (v0.6)
 Install dependencies: `python -m pip install -r requirements.txt`. Obtain a local fingerprint with `python -c "from auth import *; from vault import Vault; n=challenge(); print(verify_inventory(sign_inventory(Vault('data'),n),n)[0])"`. Exchange fingerprints through a trusted channel. Create a JSON mapping peer URLs to fingerprints and pass `--pins pins.json` to node.py with explicit peer URLs. Fresh random challenges bind signed inventories to requests. Private keys live in the local SQLite database; protect the data directory. This does not encrypt HTTP or authenticate discovery, ledger authors or storage claims. Unpinned mode remains experimental and trusted-LAN only.
+
+## Self-healing (v0.7)
+Each selective cycle audits and attempts to replace corrupted local segments before calculating new placements. Same-size corruption can be repaired at full logical quota, provided temporary physical disk space is available. Healthy copies are never evicted. Replica deficits describe reachable inventory claims, not guaranteed global durability. Recovery requires a reachable healthy copy.

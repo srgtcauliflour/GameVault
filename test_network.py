@@ -17,5 +17,5 @@ class NetworkTests(unittest.TestCase):
                     self.assertEqual(b.get(h),b'abc')
                     self.assertEqual(cycle(b,[url],2)['deficits'],{})
                     (b.chunks/h).write_bytes(b'')
-                    self.assertEqual(cycle(b,[url],2)['fetched'],[h])
+                    self.assertEqual(cycle(b,[url],2)['repaired'],[h])
                 finally:s.shutdown();t.join()
