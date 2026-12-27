@@ -136,7 +136,9 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
      return
     elif path=='/api/catalogue':
      from catalogue import project
-     b=canonical(project(v.records()));typ='application/json'
+     from release_metadata import resolve,entries
+     cat=project(v.records());cat['relationships']=resolve(cat,entries(v))
+     b=canonical(cat);typ='application/json'
     elif path=='/api/records':b=canonical(v.records());typ='application/json'
     elif path.startswith('/chunks/'):b=v.get(path.split('/')[-1]);typ='application/octet-stream'
     else:self.send_error(404);return
