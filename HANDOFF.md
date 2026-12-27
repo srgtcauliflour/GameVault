@@ -30,3 +30,6 @@ User re-enabled testing. v0.11 push CI passed. Added explicit local Git archive 
 
 ## v0.13
 v0.12 CI passed. Added explorer redesign, server-side verified multi-source reconstruction, node integration and local/missing download regression test. Latest CI pending. No browser or live multi-peer download test yet. Static export needs separate download UX; 2 GiB and two concurrent requests are conservative temporary disk guards. Partitioned archives, incremental publishing, NAT traversal and desktop remain pending.
+
+## v0.14
+v0.13 CI passed. Added prefix-selective signed archive partitions, configurable size guard, incremental verified chunk reuse, catalogue union coverage and regression test exercising recovery from a partition. Latest CI pending. No live archive publishing or large-scale tests. Catalogue coverage is advertised, not independently checked. Shared ledger still copied in full to each partition and bounded by existing response limits. Next: configurable download limits, live health UX, desktop and global networking hardening.
