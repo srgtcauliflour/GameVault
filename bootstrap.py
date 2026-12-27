@@ -23,6 +23,7 @@ def readiness(samples,ledger_hash,segments,now,target=1000,days=30,interval=300,
     start=now-days*86400
     rows=sorted((s for s in samples if start-interval<=s['time']<=now),key=lambda s:s['time'])
     reasons=[]
+    if any(s.get('eligible_evidence') is False for s in rows):reasons.append('local observations are not retirement evidence')
     if not rows or rows[0]['time']>start or now-rows[-1]['time']>interval or any(b['time']-a['time']>interval for a,b in zip(rows,rows[1:])):reasons.append('incomplete observation window')
     if any(type(s.get('active')) is not int or s['active']<target for s in rows):reasons.append('active identity threshold not sustained')
     if not rows or any(s.get('ledger')!=ledger_hash or s.get('segments')!=segments or s.get('verified_at_target')!=segments or s.get('replicas',0)<replicas or s.get('archive_used') is not False for s in rows):reasons.append('independent full coverage not demonstrated')
