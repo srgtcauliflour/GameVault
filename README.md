@@ -70,3 +70,6 @@ Run relay.py with --tokens JSON mapping node fingerprints to random bearer secre
 
 ## v0.20 desktop settings
 Save settings to ~/.gamevault/desktop.json. Desktop shows local stored bytes and catalogue counts, selects existing TLS and pin files, and writes node output to ~/.gamevault/node.log. Server remains loopback-only. Secure explorer requires a certificate trusted for 127.0.0.1. Relay agent still CLI-only. No installer or GUI validation yet.
+
+## v0.21 temporary bootstrap archive policy
+GitHub fallback is for initial adoption only. Target: 1,000 continuously active users, plus demonstrated independent ledger and segment recovery before retirement. Proposed conservative review defaults: 30 days, observations at most five minutes apart, five verified copies per segment, no archive use. Identity counts are not proof of distinct people or physical devices. bootstrap.py plans non-overlapping capacity-bounded hash-prefix partitions (payload only, excludes Git overhead and ledger). Existing partition.py stages each partition. readiness() evaluates operator-supplied observations only; no trusted telemetry collector or automatic retirement, deletion or publishing. No live archive repositories provisioned. GitHub limits and redistribution rights apply. Keep archive read-only during a separately approved transition before removal.
