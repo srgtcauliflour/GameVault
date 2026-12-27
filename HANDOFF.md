@@ -60,3 +60,6 @@ User clarified GitHub fallback is temporary until 1,000 continuously active user
 
 ## v0.22
 Added participation.py and regression tests for authenticated pinned identity deduplication and remote segment retrieval. Local observation only, not global census or authenticated historical telemetry. Archive retirement remains manual and blocked on trustworthy sustained evidence. No relay hardening in this milestone. CI pending. Next: scalable distributed observation, stable growing-ledger evidence, relay hardening and release packaging.
+
+## v0.23
+Added signed portable observation envelopes, bounded local SQLite history, explicit observer trust, conflict/replay checks and tests. Manual exchange only; automatic peer gossip, corroboration, growing-ledger coverage and retirement evidence remain pending. 20,000-report/35-day limits are implementation defaults and may not retain full high-frequency multi-observer history. CI pending. Next relay security hardening.

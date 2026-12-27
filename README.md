@@ -76,3 +76,6 @@ GitHub fallback is for initial adoption only. Target: 1,000 continuously active 
 
 ## v0.22 authenticated participation observations
 Run python participation.py --root data --pins peers.json --budget 32. Probes pinned HTTPS endpoints with fresh signed challenges, deduplicates signing identities, excludes the observer, and verifies a bounded number of remote chunks without using archive mirrors. Reports advertised versus retrieved coverage and observation duration. Limits: 4096 endpoints, 16 concurrent workers, 4096 retrieval checks. Counts are local observations, not simultaneous users, distinct humans, or global consensus. Reports are explicitly ineligible as retirement evidence until a distributed observation protocol and sustained coverage validation exist.
+
+## v0.23 portable participation history
+observations.py signs local observations with the node Ed25519 key, validates explicitly trusted observers, rejects conflicting same-timestamp reports and deduplicates replayed reports. SQLite history retains up to 20,000 reports for 35 days; CLI supports manual JSON report import and export (history output is a list; import accepts one envelope). No automatic gossip or global census yet. Signatures authenticate the reporter, not the accuracy of counts. Reports remain ineligible for archive retirement.
