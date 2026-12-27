@@ -1,0 +1,31 @@
+"""Local indexed reference claims; no authority or automatic metadata edits."""
+import json
+from vault import canonical,digest
+from reference_dat import validate,HASHES,load
+from identification import match
+def init(c):
+    c.execute('CREATE TABLE IF NOT EXISTS reference_entries(id TEXT PRIMARY KEY, body TEXT NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS reference_hashes(kind TEXT, hash TEXT, size INTEGER, entry_id TEXT, PRIMARY KEY(kind,hash,size,entry_id))')
+def import_dat(v,path):
+    entries=load(path)
+    added=0
+    with v.conn() as c:
+        init(c)
+        for e in entries:
+            validate(e);key=digest(e)
+            added+=c.execute('INSERT OR IGNORE INTO reference_entries VALUES (?,?)',(key,canonical(e).decode())).rowcount
+            for k in HASHES:
+                if k in e:c.execute('INSERT OR IGNORE INTO reference_hashes VALUES (?,?,?,?)',(k,e[k],e['size'],key))
+    return dict(entries=len(entries),added=added)
+def lookup(v,fingerprint):
+    candidates={}
+    with v.conn() as c:
+        init(c)
+        for k in HASHES:
+            if k not in fingerprint:continue
+            for key,body in c.execute('SELECT e.id,e.body FROM reference_hashes h JOIN reference_entries e ON e.id=h.entry_id WHERE h.kind=? AND h.hash=? AND h.size=?',(k,fingerprint[k],fingerprint['size'])):
+                candidates[key]=json.loads(body)
+    result=match(fingerprint,[candidates[k] for k in sorted(candidates)])
+    titles=sorted({m['reference'].get('title','') for m in result['matches']} - {''})
+    result.update(candidate_titles=titles,metadata_disagreement=len(titles)>1)
+    return result
