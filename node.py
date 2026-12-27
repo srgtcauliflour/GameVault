@@ -9,7 +9,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3)
     p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=8080)
-    p.add_argument('--replicas',type=int,default=5);p.add_argument('--interval',type=float,default=30)
+    p.add_argument('--replicas',type=int,default=10);p.add_argument('--interval',type=float,default=30)
     p.add_argument('--discover-lan',action='store_true',help='Trust unauthenticated LAN advertisements')
     p.add_argument('--pins',help='JSON file mapping trusted peer URLs to SHA256 public key fingerprints')
     p.add_argument('--tls-cert');p.add_argument('--tls-key');p.add_argument('--secure',action='store_true')
