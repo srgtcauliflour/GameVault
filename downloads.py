@@ -22,8 +22,8 @@ def reconstruct(v,record,pins=None,mirrors=None):
         except (OSError,ValueError,TypeError,KeyError):continue
     out=tempfile.TemporaryFile();sha=hashlib.sha256();total=0
     try:
-        for i,h in enumerate(record['file']['chunks']):
-            size=min(CHUNK,record['file']['size']-i*CHUNK)
+        from manifests import segments
+        for h,size in segments(record):
             try:
                 b=v.get(h)
                 if len(b)!=size:raise ValueError('size')
