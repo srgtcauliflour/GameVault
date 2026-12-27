@@ -85,9 +85,11 @@ class Vault:
    except (OSError,ValueError):missing.append(h)
   return missing
 
-def server(v,host,port,pins=None,mirrors=None):
- import shutil,threading
- download_slots=threading.BoundedSemaphore(2)
+def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_budget=4*1024**3,concurrency=2,health_state=None):
+ import shutil,threading,tempfile
+ from limits import DownloadBudget
+ budget=DownloadBudget(max_download,download_budget,concurrency)
+ health_state=health_state if health_state is not None else {}
  class Handler(BaseHTTPRequestHandler):
   def do_GET(self):
    path=urlparse(self.path).path
@@ -104,17 +106,19 @@ def server(v,host,port,pins=None,mirrors=None):
     elif path=='/api/inventory':
      from placement import inventory
      b=canonical(inventory(v));typ='application/json'
+    elif path=='/api/health':b=canonical(health_state.get('snapshot',{'status':'pending'}));typ='application/json'
     elif path.startswith('/download/'):
      rid=path.split('/')[-1]
      r=next((r for r in v.records() if r['id']==rid),None)
      if r is None:self.send_error(404);return
-     if r['file']['size']>2*1024**3:self.send_error(413);return
-     if not download_slots.acquire(blocking=False):self.send_error(503);return
+     size=r['file']['size']
+     if size>max_download or size>download_budget:self.send_error(413);return
+     if not budget.acquire(size,shutil.disk_usage(tempfile.gettempdir()).free):self.send_error(503);return
      try:
       from downloads import reconstruct
       with reconstruct(v,r,pins,mirrors) as stream:
        self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(r['file']['size']));self.send_header('Content-Disposition','attachment; filename="'+rid+'.bin"');self.end_headers();shutil.copyfileobj(stream,self.wfile)
-     finally:download_slots.release()
+     finally:budget.release(size)
      return
     elif path=='/api/records':b=canonical(v.records());typ='application/json'
     elif path.startswith('/chunks/'):b=v.get(path.split('/')[-1]);typ='application/octet-stream'

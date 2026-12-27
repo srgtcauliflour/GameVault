@@ -17,6 +17,11 @@ def main():
     p.add_argument('--mirror-budget',type=int,default=32)
     p.add_argument('--advertise',help='Public HTTPS origin to sign and advertise')
     p.add_argument('--peer-exchange',action='store_true')
+    p.add_argument('--max-download',type=int,default=2*1024**3,help='Maximum file bytes')
+    p.add_argument('--download-budget',type=int,default=4*1024**3,help='Total reserved temporary download bytes')
+    p.add_argument('--download-concurrency',type=int,default=2)
+    p.add_argument('--health-interval',type=float,default=300)
+    p.add_argument('--health-budget',type=int,default=32)
     p.add_argument('peers',nargs='*');a=p.parse_args()
     pins=None
     if a.pins:
@@ -32,12 +37,15 @@ def main():
         if not isinstance(mirrors,dict) or not all(isinstance(k,str) and k.startswith('https://') and isinstance(v,str) and len(v)==64 for k,v in mirrors.items()):p.error('invalid mirrors')
     if not 0<=a.mirror_budget<=4096:p.error('invalid mirror budget')
     if (a.advertise or a.peer_exchange) and not a.secure:p.error('peer exchange requires secure mode')
+    if min(a.max_download,a.download_budget,a.download_concurrency,a.health_interval)<=0 or not 0<=a.health_budget<=4096:p.error('invalid download or health settings')
     v=Vault(a.root,a.quota)
+    health_state={};next_health=0
+    import time
     if a.advertise:
         from directory import endpoint
         endpoint(a.advertise)
     with ExitStack() as stack:
-        s=stack.enter_context(server(v,a.host,a.port,pins=pins,mirrors=mirrors))
+        s=stack.enter_context(server(v,a.host,a.port,pins=pins,mirrors=mirrors,max_download=a.max_download,download_budget=a.download_budget,concurrency=a.download_concurrency,health_state=health_state))
         if a.tls_cert:
             ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.minimum_version=ssl.TLSVersion.TLSv1_2
             ctx.load_cert_chain(a.tls_cert,a.tls_key);s.socket=ctx.wrap_socket(s.socket,server_side=True)
@@ -57,6 +65,14 @@ def main():
                 if a.peer_exchange:
                     from directory import exchange
                     result['discovery']=exchange(v,pins)
+                if time.monotonic()>=next_health:
+                    from health import inspect
+                    try:
+                        snapshot=inspect(v,pins or {},a.health_budget,a.replicas)
+                        health_state['snapshot']=dict(status='ok',observed_at=int(time.time()),target=snapshot['target'],games=snapshot['games'],remote_checks=snapshot['remote_checks'])
+                    except (OSError,ValueError,TypeError,KeyError):
+                        health_state['snapshot']={'status':'unavailable'}
+                    next_health=time.monotonic()+a.health_interval
                 print(json.dumps(result),flush=True)
                 threading.Event().wait(a.interval)
         except KeyboardInterrupt:pass
