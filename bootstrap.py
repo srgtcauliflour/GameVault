@@ -17,7 +17,7 @@ def plan(sizes,capacity=500*1024**2):
         for c,child in sorted(children.items()):split(prefix+c,child)
     for prefix,items in sorted(groups.items()):split(prefix,items)
     return result
-def readiness(samples,ledger_hash,segments,now,target=1000,days=30,interval=300,replicas=5):
+def readiness(samples,ledger_hash,segments,now,target=1000,days=30,interval=300,replicas=10):
     """Evaluate externally collected observations; never delete or disable archives."""
     if not valid_hash(ledger_hash) or type(segments) is not int or segments<1 or min(target,days,interval,replicas)<1:raise ValueError('invalid policy')
     start=now-days*86400
