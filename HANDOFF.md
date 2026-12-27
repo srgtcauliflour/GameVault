@@ -48,3 +48,6 @@ v0.17 Linux passed; Windows 3.12 reduced to one failure, caused by test fixture 
 
 ## v0.18
 v0.17.1 CI passed. Added retry pool, reachable endpoint reporting, automatic inclusion of pinned endpoints, opt-in signed endpoint migration for known identities, duplicate fingerprint suppression in replication and unit tests. NAT traversal/relay still pending; outbound-only clients cannot serve inbound requests. Health/directory polling not subject to replication backoff. Latest CI pending.
+
+## v0.19
+Added experimental TLS reverse polling broker and outbound agent, allowlisted preservation reads, per-node bearer authentication, bounded job queue, timeout and payload sizes, unit tests. v0.18 CI not confirmed at implementation time. Relay URLs can be pinned by consumers; directory origin-only advertisements do not support relay paths yet. No live TLS test, rate limiting, automatic failover or production deployment. Next harden relay and validate integration.
