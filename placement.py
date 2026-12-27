@@ -22,7 +22,7 @@ def inventory(vault):
         except (OSError,ValueError):continue
     return dict(id=identity(vault),free=max(0,vault.quota-used),held=held)
 
-def plan(chunks, nodes, replicas=5):
+def plan(chunks, nodes, replicas=10):
     if replicas<1:raise ValueError("replicas must be positive")
     by_id={n["id"]:n for n in nodes}
     if len(by_id)!=len(nodes):raise ValueError("duplicate node identity")
