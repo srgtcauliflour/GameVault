@@ -134,6 +134,9 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
        self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(r['file']['size']));self.send_header('Content-Disposition','attachment; filename="'+rid+'.bin"');self.end_headers();shutil.copyfileobj(stream,self.wfile)
      finally:budget.release(size)
      return
+    elif path=='/api/catalogue':
+     from catalogue import project
+     b=canonical(project(v.records()));typ='application/json'
     elif path=='/api/records':b=canonical(v.records());typ='application/json'
     elif path.startswith('/chunks/'):b=v.get(path.split('/')[-1]);typ='application/octet-stream'
     else:self.send_error(404);return
