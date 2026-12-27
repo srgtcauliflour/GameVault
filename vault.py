@@ -91,7 +91,7 @@ class Vault:
    except (OSError,ValueError):missing.append(h)
   return missing
 
-def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_budget=4*1024**3,concurrency=2,health_state=None):
+def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_budget=4*1024**3,concurrency=2,health_state=None,contribution_gate=False):
  import shutil,threading,tempfile
  from limits import DownloadBudget
  budget=DownloadBudget(max_download,download_budget,concurrency)
@@ -113,7 +113,15 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
      from placement import inventory
      b=canonical(inventory(v));typ='application/json'
     elif path=='/api/health':b=canonical(health_state.get('snapshot',{'status':'pending'}));typ='application/json'
+    elif path=='/api/contribution':
+     from policy import local_contribution
+     b=canonical(local_contribution(v));typ='application/json'
     elif path.startswith('/download/'):
+     if contribution_gate:
+      from ipaddress import ip_address
+      from policy import local_contribution
+      if not ip_address(self.client_address[0]).is_loopback or not local_contribution(v)['eligible']:
+       self.send_error(403,'Local verified contribution required');return
      rid=path.split('/')[-1]
      r=next((r for r in v.records() if r['id']==rid),None)
      if r is None:self.send_error(404);return
