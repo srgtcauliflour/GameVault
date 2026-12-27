@@ -79,3 +79,6 @@ Run python participation.py --root data --pins peers.json --budget 32. Probes pi
 
 ## v0.23 portable participation history
 observations.py signs local observations with the node Ed25519 key, validates explicitly trusted observers, rejects conflicting same-timestamp reports and deduplicates replayed reports. SQLite history retains up to 20,000 reports for 35 days; CLI supports manual JSON report import and export (history output is a list; import accepts one envelope). No automatic gossip or global census yet. Signatures authenticate the reporter, not the accuracy of counts. Reports remain ineligible for archive retirement.
+
+## v0.24 relay resource protection
+Bounded TLS worker pool (32), handshake inside worker, socket inactivity timeout 10 seconds, global request admission 100/s burst 200, public retrieval admission 20/s burst 40, shared payload admission 8 MiB/s burst 32 MiB, byte-based constant-time bearer comparison. Token bucket regression test added. Limits are fixed defaults, not measured throughput or strict wire bandwidth caps. Global buckets can be monopolized; no per-IP fairness, reserved agent workers, absolute connection deadline or live TLS load tests. Relay remains experimental; deploy only behind additional trusted ingress protections. CI pending. Next automated bootstrap archive staging.
