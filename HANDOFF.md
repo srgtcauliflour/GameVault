@@ -129,3 +129,6 @@ Bracketed reference title labels yield tentative regions, revisions, prototype/d
 
 ## v0.29d.5 verified fingerprints
 `python vault.py --root data verify-fingerprint RECORD_ID` reconstructs locally, checks full SHA256 and size, computes and caches legacy fingerprints. Catalogue uses cached fingerprints for all-hash matching including SHA1/MD5/CRC32. Cache records historical verified content identity, not current availability. Requires all local segments and temporary full-file disk space; no automatic scan, streaming optimization or peer claims yet. Regression covers persistence, legacy matching and corruption rejection. CI pending. Next: bounded index, expanded format detection and decentralised claims.
+
+## v0.29d.6 streaming fingerprints
+Verification now reads ordered manifest segments through Vault.get (segment SHA256 check), validates lengths and complete file SHA256/size before caching. No full-file temporary reconstruction. Shared block fingerprint engine retains up to 64 KiB of header data and adds tentative FDS, GBS, Master System/Game Gear and ISO 9660 hints; ISO does not identify a console. Manifest metadata still scales with segment count; all segments must be local. Regression covers split headers and no restore. CI pending. Next: bounded reference indexing and decentralised reference claims.
