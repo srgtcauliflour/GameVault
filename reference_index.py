@@ -38,6 +38,12 @@ def catalogue_claims(v,records):
     for r in records:
         f=r['file'];h=f['sha256']
         if h in result:continue
+        from verified_fingerprints import cached
+        fingerprint=cached(v,h,f['size'])
+        if fingerprint is not None:
+            matched=lookup(v,fingerprint)
+            result[h]=dict(claims=matched['matches'][:100],truncated=len(matched['matches'])>100,authenticity='unverified',binary_fingerprint_verified=True,metadata_disagreement=matched['metadata_disagreement'])
+            continue
         with v.conn() as c:
             init(c)
             rows=c.execute('SELECT e.body FROM reference_hashes h JOIN reference_entries e ON e.id=h.entry_id WHERE h.kind=? AND h.hash=? AND h.size=? ORDER BY e.id LIMIT 101',('sha256',h,f['size'])).fetchall()
