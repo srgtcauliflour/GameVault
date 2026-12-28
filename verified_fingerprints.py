@@ -1,15 +1,17 @@
 """Locally reconstructed binary fingerprints, independent of reference claims."""
-import json,tempfile
-from pathlib import Path
+import json
 from vault import canonical
-from identification import identify
+from identification import fingerprint_blocks
+from manifests import segments
 def init(c):
     c.execute('CREATE TABLE IF NOT EXISTS verified_fingerprints(sha256 TEXT PRIMARY KEY, body TEXT NOT NULL)')
 def verify(v,record):
-    with tempfile.TemporaryDirectory(dir=v.root) as d:
-        path=Path(d)/'binary'
-        v.restore(record,path)
-        f=identify(path)
+    def blocks():
+        for h,n in segments(record):
+            b=v.get(h)
+            if len(b)!=n:raise ValueError('segment size')
+            yield b
+    f=fingerprint_blocks(blocks())
     if f['sha256']!=record['file']['sha256'] or f['size']!=record['file']['size']:raise ValueError('binary mismatch')
     with v.conn() as c:
         init(c)
