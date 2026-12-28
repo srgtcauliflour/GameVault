@@ -209,6 +209,7 @@ if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3);s=p.add_subparsers(dest='cmd',required=True)
  a=s.add_parser('add');a.add_argument('path');a.add_argument('--title',required=True);a.add_argument('--platform',required=True);a.add_argument('--region',default='Unknown');a.add_argument('--revision',default='Unknown');a.add_argument('--rights',required=True,choices=['public-domain','open-license','authorized'])
  a=s.add_parser('import-dat');a.add_argument('path')
+ a=s.add_parser('verify-fingerprint');a.add_argument('id')
  a=s.add_parser('identify');a.add_argument('path');a.add_argument('--references');a.add_argument('--dat',action='append',default=[])
  a=s.add_parser('serve');a.add_argument('--host',default='127.0.0.1');a.add_argument('--port',type=int,default=8080)
  a=s.add_parser('sync');a.add_argument('peer');a=s.add_parser('export');a.add_argument('destination');a=s.add_parser('restore');a.add_argument('id');a.add_argument('path');s.add_parser('list');args=p.parse_args();v=Vault(args.root,args.quota)
@@ -216,6 +217,11 @@ if __name__=='__main__':
  elif args.cmd=='import-dat':
   from reference_index import import_dat
   print(json.dumps(import_dat(v,args.path),indent=2))
+ elif args.cmd=='verify-fingerprint':
+  from verified_fingerprints import verify
+  record=next((r for r in v.records() if r['id']==args.id),None)
+  if record is None:raise ValueError('unknown record')
+  print(json.dumps(verify(v,record),indent=2))
  elif args.cmd=='identify':
   from identification import identify,match
   fingerprint=identify(args.path)
