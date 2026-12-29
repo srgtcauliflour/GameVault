@@ -10,8 +10,9 @@ def init(c):
     import secrets
     if not c.execute('SELECT 1 FROM ledger_epoch WHERE slot=1').fetchone():
         c.execute('INSERT INTO ledger_epoch VALUES (1,?)',(secrets.token_hex(32),))
-    c.execute('INSERT OR IGNORE INTO ledger_sequence(id) SELECT id FROM records WHERE id NOT IN (SELECT id FROM ledger_sequence) ORDER BY rowid')
-    c.execute('CREATE TRIGGER IF NOT EXISTS ledger_sequence_insert AFTER INSERT ON records BEGIN INSERT INTO ledger_sequence(id) VALUES(new.id); END')
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='ledger_sequence_insert'").fetchone():
+        c.execute('INSERT OR IGNORE INTO ledger_sequence(id) SELECT id FROM records WHERE id NOT IN (SELECT id FROM ledger_sequence) ORDER BY rowid')
+        c.execute('CREATE TRIGGER ledger_sequence_insert AFTER INSERT ON records BEGIN INSERT INTO ledger_sequence(id) VALUES(new.id); END')
 def page(v,after=0,epoch=''):
     if type(after) is not int or not 0<=after<=2**63-1 or (epoch and not valid_hash(epoch)):raise ValueError('cursor')
     with v.conn() as c:
