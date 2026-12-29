@@ -3,7 +3,7 @@
  .toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.toolbar button:disabled{opacity:.4}.release{border-top:1px solid #34445a;padding:12px 0}.release summary{cursor:pointer}.release a{color:#6de2bc}.muted{color:#a9b8ca}.games article{min-width:0}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #6de2bc;outline-offset:3px}
 </style><header><div class="eyebrow">GAMEVAULT / OPEN PRESERVATION</div><h1>Games deserve to survive.</h1><p>Explore the distributed preservation ledger. Downloads are reconstructed and verified by your connected node.</p></header><main><section class="stats"><div class="stat"><small>Game families</small><strong id="count">—</strong></div><div class="stat"><small>Unique files</small><strong id="unique">—</strong></div><div class="stat"><small>Platforms</small><strong id="platforms">—</strong></div></section><section class="filters"><input id="q" aria-label="Search games" placeholder="Search games, regions or revisions"><select id="platform" aria-label="Platform"><option value="">All platforms</option></select><select id="sort" aria-label="Sort"><option value="title">Title A–Z</option><option value="size">File size</option></select><input id="region" aria-label="Region" placeholder="Exact region"><input id="revision" aria-label="Revision" placeholder="Exact revision"></section><p id="status" role="status">Loading ledger…</p><section class="games" id="games"></section><nav class="toolbar" aria-label="Catalogue pages"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></nav></main><script>
 const $=id=>document.getElementById(id);
-let catalogue=null,health={},page=0;const PAGE=24;
+let catalogue=null,health={},page=0,catalogueOnly=true;const PAGE=24;
 function el(tag,text='',cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 function bytes(n){const units=['B','KiB','MiB','GiB','TiB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(i?2:0)+' '+units[i]}
 function render(){
@@ -21,6 +21,7 @@ function render(){
    if(c.manifest_conflict)d.append(el('p','Conflicting storage manifests — inspect before download'));
    for(const id of r.record_ids){
     const h=health[id];if(h)d.append(el('p',h.unavailable?'Unavailable advertised segments: '+h.unavailable:h.unchecked?'Unchecked segments: '+h.unchecked:'All segments checked in latest audit'));
+    if(catalogueOnly)continue;
     const b=el('a',r.record_ids.length>1?'Download via record '+id.slice(0,8):'Download verified file','download');b.href='/download/'+encodeURIComponent(id);d.append(b);
    }
    a.append(d);
@@ -44,7 +45,11 @@ async function loadPage(){
 }
 for(const id of ['q','platform','sort','region','revision'])$(id).addEventListener('input',()=>{page=0;++request;clearTimeout(timer);timer=setTimeout(loadPage,250)});
 $('prev').onclick=()=>{page=Math.max(0,page-1);loadPage()};$('next').onclick=()=>{page++;loadPage()};
-loadPage();
+async function startExplorer(){
+ try{const r=await fetch('/api/explorer-mode');if(r.ok)catalogueOnly=(await r.json()).catalogue_only!==false}catch(e){}
+ if(catalogueOnly)document.querySelector('header p').textContent='Local catalogue · Browse offline. Start the network node and open its explorer for downloads.';
+ await loadPage();if(!catalogueOnly){await refreshHealth();render();setInterval(async()=>{await refreshHealth();if(!document.querySelector('details[open]'))render()},30000)}
+}
 async function refreshHealth(){try{const r=await fetch('/api/health');if(!r.ok)throw Error();const s=await r.json();health=s.status==='ok'?Object.fromEntries(s.games.map(g=>[g.id,g])):{};}catch(e){health={}}}
-refreshHealth().then(render);setInterval(async()=>{await refreshHealth();if(!document.querySelector('details[open]'))render()},30000);
+startExplorer();
 </script></html>
