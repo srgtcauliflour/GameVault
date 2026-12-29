@@ -239,6 +239,14 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
      from community_catalogue import project_claims
      cat['community_claims']=project_claims(v,records)
      b=canonical(cat);typ='application/json'
+    elif path in ('/api/signed-ledger-summary','/api/signed-ledger-prefix'):
+     from reconcile_scheduler import sign
+     from urllib.parse import parse_qs
+     try:
+      q=parse_qs(urlparse(self.path).query,max_num_fields=2)
+      if not set(q)<= {'prefix','nonce'} or any(len(x)!=1 for x in q.values()):raise ValueError('query')
+      b=canonical(sign(v,path.rsplit('-',1)[1],q.get('prefix',[''])[0],q.get('nonce',[''])[0]));typ='application/json'
+     except ValueError:self.send_error(400,'Invalid reconciliation proof request');return
     elif path in ('/api/ledger-summary','/api/ledger-prefix'):
      from ledger_reconcile import summary,records
      from urllib.parse import parse_qs
