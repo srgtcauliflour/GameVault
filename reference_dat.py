@@ -15,7 +15,7 @@ def load(path):
     if len(raw)>MAX_BYTES:raise ValueError('DAT too large')
     # Restrict encoding and reject entity declarations before parsing.
     data=raw.decode('utf-8-sig')
-    if re.search(r'<!ENTITY|<!DOCTYPE[^>]*\\[',data,re.I):raise ValueError('unsafe XML declaration')
+    if re.search(r'<!ENTITY|<!DOCTYPE[^>]*\[',data,re.I):raise ValueError('unsafe XML declaration')
     root=ET.fromstring(data)
     if root.tag!='datafile':raise ValueError('unsupported DAT format')
     header=root.find('header')
