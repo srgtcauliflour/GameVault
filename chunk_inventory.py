@@ -2,6 +2,7 @@
 import secrets
 from vault import valid_hash,CHUNK
 MAX_ROWS=256
+COMPACT_MIN_OBSOLETE=4096
 def init(c):
     c.execute('CREATE TABLE IF NOT EXISTS chunk_inventory(hash TEXT PRIMARY KEY,size INTEGER NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS chunk_changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,hash TEXT NOT NULL,size INTEGER NOT NULL)')
@@ -23,6 +24,7 @@ def refresh(v):
                 if old.get(h)==n:continue
                 c.execute('INSERT OR REPLACE INTO chunk_inventory VALUES (?,?)',(h,n))
                 c.execute('INSERT INTO chunk_changes(hash,size) VALUES (?,?)',(h,n))
+            compact(c)
         return snapshot
 def page(v,epoch='',after=0):
     if type(after) is not int or not 0<=after<=2**63-1 or (epoch and not valid_hash(epoch)):raise ValueError('cursor')
@@ -46,3 +48,15 @@ def validate(p,epoch,after):
         last=seq
     if p['more']!=(last<p['tip']) or (p['more'] and not p['rows']):raise ValueError('continuation')
     return last
+
+def compact(c,min_obsolete=COMPACT_MIN_OBSOLETE):
+    """Caller holds write transaction. Rotate epoch and reseed contiguous journal."""
+    if type(min_obsolete) is not int or min_obsolete<1:raise ValueError('threshold')
+    live=c.execute('SELECT count(*) FROM chunk_inventory').fetchone()[0]
+    history=c.execute('SELECT count(*) FROM chunk_changes').fetchone()[0]
+    if history-live<max(min_obsolete,live):return False
+    c.execute('DELETE FROM chunk_changes')
+    c.execute("DELETE FROM sqlite_sequence WHERE name='chunk_changes'")
+    c.execute('INSERT INTO chunk_changes(hash,size) SELECT hash,size FROM chunk_inventory ORDER BY hash')
+    c.execute('UPDATE chunk_inventory_epoch SET epoch=? WHERE slot=1',(secrets.token_hex(32),))
+    return True
