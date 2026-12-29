@@ -6,7 +6,7 @@ from version_policy import verify,advance
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding,PublicFormat
 from cryptography.exceptions import InvalidSignature
-VERSION='0.29e.1'
+VERSION='0.29e.2'
 DOMAIN=b'GameVault/version-negotiation/v1\x00'
 def init(c):
     c.execute('CREATE TABLE IF NOT EXISTS release_policy(slot INTEGER PRIMARY KEY CHECK(slot=1), envelope TEXT NOT NULL)')
@@ -52,7 +52,10 @@ def observe(v,peers,pins,trusted_keys):
             nonce=challenge()
             b=check(json.loads(fetch(url,'/api/version?nonce='+nonce,65536)),nonce,pins[url])
             results[url]=dict(version=b['version'])
-            if b['policy'] is not None:remember(v,b['policy'],trusted_keys)
+            if b['policy'] is not None:
+                incoming=verify(b['policy'],trusted_keys)
+                old=stored(v)
+                if old is None or incoming['epoch']>=verify(old,trusted_keys)['epoch']:remember(v,b['policy'],trusted_keys)
         except (OSError,ValueError,TypeError,KeyError,UnicodeError):results[url]={'status':'unavailable-or-invalid'}
     policy=stored(v)
     if policy is not None:
@@ -60,3 +63,21 @@ def observe(v,peers,pins,trusted_keys):
         for item in results.values():
             if 'version' in item:item['status']=state(body,item['version'],int(time.time()))
     return results
+
+def admission(v,peers,pins,trusted_keys,now=None):
+    """Fail closed for new outbound work; version discovery remains available."""
+    import time
+    from version_policy import state
+    now=int(time.time()) if now is None else now
+    reports=observe(v,peers,pins,trusted_keys)
+    envelope=stored(v)
+    if envelope is None:return [],reports,'policy-required'
+    policy=verify(envelope,trusted_keys)
+    local=state(policy,VERSION,now)
+    if local not in ('current','grace'):return [],reports,local
+    allowed=[]
+    for url,item in reports.items():
+        if 'version' in item:
+            item['status']=state(policy,item['version'],now)
+            if item['status'] in ('current','grace'):allowed.append(url)
+    return allowed,reports,local
