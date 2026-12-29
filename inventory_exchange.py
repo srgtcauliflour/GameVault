@@ -67,17 +67,21 @@ def advertise(v,nonce):
         c.execute('BEGIN IMMEDIATE');journal_init(c)
         epoch=c.execute('SELECT epoch FROM chunk_inventory_epoch WHERE slot=1').fetchone()[0]
         tip=c.execute('SELECT coalesce(max(seq),0) FROM chunk_changes').fetchone()[0]
+        c.execute('CREATE TABLE IF NOT EXISTS inventory_freshness(slot INTEGER PRIMARY KEY,scanned INTEGER NOT NULL,oldest INTEGER NOT NULL,verified INTEGER NOT NULL)')
+        freshness=c.execute('SELECT scanned,oldest,verified FROM inventory_freshness WHERE slot=1').fetchone() or (0,0,0)
     used=sum(p.stat().st_size for p in v.chunks.iterdir() if valid_hash(p.name))
-    body=dict(nonce=nonce,public_key=k.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw).hex(),id=identity(v),free=max(0,v.quota-used),epoch=epoch,tip=tip)
+    body=dict(nonce=nonce,public_key=k.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw).hex(),id=identity(v),free=max(0,v.quota-used),epoch=epoch,tip=tip,freshness=list(freshness))
     return dict(body,signature=k.sign(META_DOMAIN+canonical(body)).hex())
 def verify_meta(p,nonce,pin):
     from vault import valid_hash
-    if not isinstance(p,dict) or set(p)!={'nonce','public_key','id','free','epoch','tip','signature'} or not valid_nonce(nonce) or p['nonce']!=nonce:raise ValueError('metadata')
+    if not isinstance(p,dict) or set(p)!={'nonce','public_key','id','free','epoch','tip','freshness','signature'} or not valid_nonce(nonce) or p['nonce']!=nonce:raise ValueError('metadata')
     pub=bytes.fromhex(p['public_key']);sig=bytes.fromhex(p['signature'])
     if len(pub)!=32 or len(sig)!=64 or hashlib.sha256(pub).hexdigest()!=pin:raise ValueError('identity')
     try:Ed25519PublicKey.from_public_bytes(pub).verify(sig,META_DOMAIN+canonical({k:v for k,v in p.items() if k!='signature'}))
     except InvalidSignature as e:raise ValueError('signature') from e
     if not isinstance(p['id'],str) or not 1<=len(p['id'])<=128 or not valid_hash(p['epoch']) or any(type(p[x]) is not int or not 0<=p[x]<=2**63-1 for x in ('free','tip')):raise ValueError('metadata fields')
+    fresh=p['freshness']
+    if not isinstance(fresh,list) or len(fresh)!=3 or any(type(x) is not int or not 0<=x<=2**63-1 for x in fresh):raise ValueError('freshness')
     return p
 def remote_inventory(v,url,pin,fetch):
     nonce=challenge()
@@ -89,4 +93,4 @@ def remote_inventory(v,url,pin,fetch):
         state=c.execute('SELECT epoch,cursor,complete FROM remote_chunk_state WHERE peer=?',(pin,)).fetchone()
         if not state or state!=(meta['epoch'],meta['tip'],1):return None
         held=dict(c.execute('SELECT hash,size FROM remote_chunks WHERE peer=?',(pin,)))
-    return dict(id=meta['id'],free=meta['free'],held=held)
+    return dict(id=meta['id'],free=meta['free'],held=held,freshness=meta['freshness'])
