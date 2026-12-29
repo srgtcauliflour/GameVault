@@ -13,6 +13,8 @@ def begin(v,peer,record,policy,local_version,peer_version,now=None):
     with v.conn() as c:
         init(c);c.execute('BEGIN IMMEDIATE')
         if not c.execute('SELECT 1 FROM records WHERE id=?',(record,)).fetchone():raise ValueError('unknown record')
+        c.execute("UPDATE transfer_sessions SET status='suspended' WHERE status='active' AND started<?",(now-8*86400,))
+        c.execute("DELETE FROM transfer_sessions WHERE status!='active' AND started<?",(now-30*86400,))
         if c.execute("SELECT COUNT(*) FROM transfer_sessions WHERE status='active'").fetchone()[0]>=128:raise ValueError('session capacity')
         c.execute('INSERT INTO transfer_sessions VALUES (?,?,?,?,?)',(token,peer,record,now,'active'))
     return token
