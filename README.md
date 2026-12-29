@@ -226,3 +226,6 @@ Page protocol now includes tip and effective after cursor; client validates comp
 
 ## v0.29f.10 authenticated ledger pages
 Pinned peers now use /api/signed-ledger-page with Ed25519 proof binding nonce, requested cursor and epoch, and full page. Unsigned mode remains explicit for unpinned peers. No downgrade fallback for pinned peers. Regression tests added for tampering, replay and wrong pin; CI not verified. Signatures authenticate a peer's claims, not completeness. Cross-peer reconciliation still pending (existing independent pulls merge valid records but do not compare catalogue sets). Next implement bounded reconciliation and verify CI. Updater paused.
+
+## v0.29f.11 prefix reconciliation prototype
+Added deterministic sorted record-ID SHA256 summaries by hexadecimal prefix, bounded comparison frontier, prefix retrieval and Vault.accept recovery. This is Merkle-style partition comparison, not a cached Merkle tree: root summaries scan all IDs. Endpoints /api/ledger-summary and /api/ledger-prefix; no automatic scheduling, signed reconciliation proofs, persistent frontier or large-record pagination yet. Prefix recovery retries parents within batch; unresolved records reported. Tests added, CI unverified. Next cache subtree summaries and authenticate/schedule reconciliation. Updater paused.
