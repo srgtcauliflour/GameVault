@@ -51,10 +51,11 @@ def search(v,q='',platform='',region='',revision='',sort='title',page=1,limit=24
         ready=c.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('catalogue_index_state','catalogue_stats_cache')").fetchone()[0]==2
         if ready:ready=bool(c.execute('SELECT 1 FROM catalogue_index_state WHERE slot=1').fetchone() and c.execute('SELECT 1 FROM catalogue_stats_cache WHERE slot=1').fetchone())
     if ready and len(normal(q))>=3:
-        with v.conn() as c:ready=fts_ready(c)
+        with v.conn() as c:ready=fts_ready(c) or bool(c.execute('SELECT 1 FROM catalogue_index_state WHERE slot=2').fetchone())
     if not ready:
       with v.conn() as c:
-        c.execute('BEGIN IMMEDIATE');sync(c);prepare_fts(c)
+        c.execute('BEGIN IMMEDIATE');sync(c)
+        if not prepare_fts(c):c.execute('INSERT OR REPLACE INTO catalogue_index_state VALUES (2,0)')
         cached=c.execute('SELECT body FROM catalogue_stats_cache WHERE slot=1').fetchone()
         if not cached:
             nf,nc=c.execute('SELECT count(DISTINCT family),count(DISTINCT sha) FROM catalogue_idx').fetchone()
