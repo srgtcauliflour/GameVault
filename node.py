@@ -19,6 +19,8 @@ def main():
     p.add_argument('--mirror-budget',type=int,default=32)
     p.add_argument('--advertise',help='Public HTTPS origin to sign and advertise')
     p.add_argument('--peer-exchange',action='store_true')
+    p.add_argument('--enforce-version',action='store_true')
+    p.add_argument('--release-policy',help='Initial signed release policy JSON')
     p.add_argument('--release-keys',help='JSON array of trusted release public keys; enables version observation')
     p.add_argument('--claim-budget',type=int,default=4,help='Community claim pages per cycle; zero disables')
     p.add_argument('--follow-trusted-endpoints',action='store_true',help='Opt in to signed endpoint changes for already pinned identities')
@@ -53,6 +55,10 @@ def main():
         with open(a.release_keys) as fp:raw=json.load(fp)
         if not a.secure or not isinstance(raw,list) or not all(map(valid_hash,raw)) or len(set(raw))<2:p.error('release observation requires secure mode and two trusted keys')
         release_keys=set(raw)
+    if (a.enforce_version or a.release_policy) and release_keys is None:p.error('release keys required')
+    if a.release_policy:
+        from version_negotiation import remember as remember_policy
+        with open(a.release_policy,'rb') as fp:remember_policy(v,json.loads(fp.read(65537)),release_keys)
     health_state={};next_health=0
     import time
     from connectivity import RetryPool,trusted_endpoints
@@ -79,23 +85,29 @@ def main():
                     pins.clear();pins.update(updated)
                 peers=sorted(set(a.peers+list(pins or {})+(d.registry.urls() if d else [])))
                 attempted=retries.ready(peers)
-                result=cycle(v,attempted,a.replicas,pins=pins,populate=a.populate)
-                retries.update(attempted,result['reachable'])
+                reports={};local_status='not-enforced'
+                admitted=attempted
+                if a.enforce_version:
+                    from version_negotiation import admission
+                    admitted,reports,local_status=admission(v,attempted,pins,release_keys)
+                result=cycle(v,admitted,a.replicas,pins=pins,populate=a.populate)
+                if a.enforce_version:result['version_admission']=dict(local=local_status,peers=reports,admitted=admitted)
+                retries.update(admitted,result['reachable'])
                 result['community_claims']=claim_sync.cycle(v,result['reachable'],a.claim_budget)
-                if release_keys is not None:
+                if release_keys is not None and not a.enforce_version:
                     from version_negotiation import observe
                     result['versions']=observe(v,result['reachable'],pins,release_keys)
                 result['deferred_peers']=len(peers)-len(attempted)
                 if mirrors:
                     from mirror import recover
                     result['archive']=recover(v,mirrors,a.mirror_budget,only=set(result['failed']+result['repair_failed']))
-                if a.peer_exchange:
+                if a.peer_exchange and not a.enforce_version:
                     from directory import exchange
                     result['discovery']=exchange(v,pins)
                 if time.monotonic()>=next_health:
                     from health import inspect
                     try:
-                        snapshot=inspect(v,pins or {},a.health_budget,a.replicas)
+                        snapshot=inspect(v,{u:pins[u] for u in admitted} if a.enforce_version else pins or {},a.health_budget,a.replicas)
                         health_state['snapshot']=dict(status='ok',observed_at=int(time.time()),target=snapshot['target'],games=snapshot['games'],remote_checks=snapshot['remote_checks'])
                     except (OSError,ValueError,TypeError,KeyError):
                         health_state['snapshot']={'status':'unavailable'}
