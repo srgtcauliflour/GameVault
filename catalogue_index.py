@@ -1,0 +1,47 @@
+"""Rebuildable local index, maintained transactionally with immutable records."""
+import json
+from catalogue import normal
+from vault import digest
+def init(c):
+    c.execute('CREATE TABLE IF NOT EXISTS catalogue_idx(id TEXT PRIMARY KEY,family TEXT,release TEXT,title TEXT,platform TEXT,region TEXT,revision TEXT,search TEXT,sha TEXT,size INTEGER,manifest TEXT,algorithm TEXT,game TEXT,rights TEXT)')
+    for name,cols in [('family','family,release,id'),('platform','platform,family'),('sha','sha,algorithm,manifest'),('region','region,revision,family'),('title','title,family')]:
+        c.execute('CREATE INDEX IF NOT EXISTS catalogue_idx_'+name+' ON catalogue_idx('+cols+')')
+def insert(c,r):
+    g=r['game'];f=r['file'];family=digest([normal(g['platform']),normal(g['title'])])
+    release=digest([family,normal(g['region']),normal(g['revision']),f['sha256']])
+    c.execute('INSERT OR IGNORE INTO catalogue_idx VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(r['id'],family,release,normal(g['title']),normal(g['platform']),normal(g['region']),normal(g['revision']),normal(' '.join(g.values())),f['sha256'],f['size'],digest(f),f.get('algorithm','fixed-v1'),json.dumps(g),r['rights']))
+def sync(c):
+    init(c)
+    for (body,) in c.execute('SELECT body FROM records WHERE id NOT IN (SELECT id FROM catalogue_idx)'):
+        insert(c,json.loads(body))
+def rebuild(v):
+    with v.conn() as c:
+        c.execute('BEGIN IMMEDIATE');init(c);c.execute('DELETE FROM catalogue_idx');sync(c)
+def search(v,q='',platform='',region='',revision='',sort='title',page=1,limit=24):
+    if type(page) is not int or page<1 or type(limit) is not int or not 1<=limit<=100:raise ValueError('pagination')
+    if sort not in ('title','size'):raise ValueError('sort')
+    if any(not isinstance(x,str) or len(x)>256 for x in (q,platform,region,revision)):raise ValueError('filter')
+    where=['instr(search,?)>0'];args=[normal(q)]
+    for k,x in [('platform',platform),('region',region),('revision',revision)]:
+        if x:where.append(k+'=?');args.append(normal(x))
+    clause=' AND '.join(where)
+    with v.conn() as c:
+        c.execute('BEGIN');sync(c)
+        total,matching=c.execute('SELECT count(DISTINCT family),count(DISTINCT release) FROM catalogue_idx WHERE '+clause,args).fetchone()
+        pages=max(1,(total+limit-1)//limit);page=min(page,pages)
+        order='min(size)' if sort=='size' else 'min(title)'
+        ids=[x[0] for x in c.execute('SELECT family FROM catalogue_idx WHERE '+clause+' GROUP BY family ORDER BY '+order+',family LIMIT ? OFFSET ?',args+[limit,(page-1)*limit])]
+        families={};releases={};contents={}
+        for fid in ids:
+            for rid,rel,sha,size,game,rights in c.execute('SELECT id,release,sha,size,game,rights FROM catalogue_idx WHERE family=? AND '+clause+' ORDER BY id',[fid]+args):
+                g=json.loads(game);f=families.setdefault(fid,dict(id=fid,title=g['title'],platform=g['platform'],release_ids=[]))
+                if rel not in f['release_ids']:f['release_ids'].append(rel)
+                r=releases.setdefault(rel,dict(id=rel,family_id=fid,game=g,sha256=sha,record_ids=[],rights_claims=[],verification='unverified'))
+                r['record_ids'].append(rid)
+                if rights not in r['rights_claims']:r['rights_claims'].append(rights)
+                if sha not in contents:
+                    conflict=c.execute('SELECT count(DISTINCT size)>1 FROM catalogue_idx WHERE sha=?',(sha,)).fetchone()[0] or c.execute('SELECT 1 FROM catalogue_idx WHERE sha=? GROUP BY algorithm HAVING count(DISTINCT manifest)>1 LIMIT 1',(sha,)).fetchone() is not None
+                    contents[sha]=dict(sha256=sha,size=size,manifest_conflict=bool(conflict))
+        nf,nc=c.execute('SELECT count(DISTINCT family),count(DISTINCT sha) FROM catalogue_idx').fetchone()
+        platforms=sorted({json.loads(x[0])['platform'] for x in c.execute('SELECT game FROM catalogue_idx GROUP BY platform')})
+        return dict(families=families,releases=releases,contents=contents,page=page,pages=pages,total=total,matching_releases=matching,stats=dict(families=nf,contents=nc,platforms=platforms))
