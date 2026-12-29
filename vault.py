@@ -239,6 +239,15 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
      from community_catalogue import project_claims
      cat['community_claims']=project_claims(v,records)
      b=canonical(cat);typ='application/json'
+    elif path in ('/api/ledger-summary','/api/ledger-prefix'):
+     from ledger_reconcile import summary,records
+     from urllib.parse import parse_qs
+     try:
+      q=parse_qs(urlparse(self.path).query,max_num_fields=1)
+      if not set(q)<= {'prefix'} or any(len(x)!=1 for x in q.values()):raise ValueError('query')
+      prefix=q.get('prefix',[''])[0]
+      b=canonical(summary(v,prefix) if path=='/api/ledger-summary' else records(v,prefix));typ='application/json'
+     except ValueError:self.send_error(400,'Invalid ledger prefix');return
     elif path=='/api/signed-ledger-page':
      from ledger_proof import sign
      from urllib.parse import parse_qs
