@@ -3,8 +3,8 @@ import threading
 from chunk_inventory import refresh
 
 class AuditWorker:
-    def __init__(self,v,interval=30,budget=256):
-        if interval<=0 or type(budget) is not int or not 1<=budget<=4096:raise ValueError('audit settings')
+    def __init__(self,v,interval=30,budget=None):
+        if interval<=0 or (budget is not None and (type(budget) is not int or not 1<=budget<=4096)):raise ValueError('audit settings')
         self.v=v;self.interval=interval;self.budget=budget
         self.stop=threading.Event()
         self.error=None
