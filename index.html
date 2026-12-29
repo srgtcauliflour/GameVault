@@ -11,7 +11,7 @@ function render(){
  const {families,releases,contents}=catalogue;
  const q=$('q').value.trim().toLowerCase();
  const list=Object.values(families).map(f=>({f,rs:f.release_ids.map(id=>releases[id]).filter(r=>r&&Object.values(r.game).join(' ').toLowerCase().includes(q))})).filter(x=>x.rs.length&&(!$('platform').value||x.f.platform===$('platform').value));
- const size=x=>Math.min(...x.rs.map(r=>contents[r.sha256].size));
+ const size=x=>x.rs.reduce((n,r)=>Math.min(n,contents[r.sha256].size),Infinity);
  list.sort((a,b)=>$('sort').value==='size'?size(a)-size(b):a.f.title.localeCompare(b.f.title));
  const pages=Math.max(1,Math.ceil(list.length/PAGE));page=Math.min(page,pages-1);
  $('status').textContent=list.length+' matching game families · '+list.reduce((n,x)=>n+x.rs.length,0)+' releases';
@@ -25,7 +25,7 @@ function render(){
    if(c.manifest_conflict)d.append(el('p','Conflicting storage manifests — inspect before download'));
    for(const id of r.record_ids){
     const h=health[id];if(h)d.append(el('p',h.unavailable?'Unavailable advertised segments: '+h.unavailable:h.unchecked?'Unchecked segments: '+h.unchecked:'All segments checked in latest audit'));
-    const b=el('a','Download verified file','download');b.href='/download/'+encodeURIComponent(id);d.append(b);
+    const b=el('a',r.record_ids.length>1?'Download via record '+id.slice(0,8):'Download verified file','download');b.href='/download/'+encodeURIComponent(id);d.append(b);
    }
    a.append(d);
   }
@@ -40,5 +40,5 @@ fetch('/api/catalogue').then(r=>{if(!r.ok)throw Error('Catalogue unavailable');r
  for(const p of ps){const o=el('option',p);o.value=p;$('platform').append(o)}render();
 }).catch(e=>$('status').textContent=e.message);
 async function refreshHealth(){try{const r=await fetch('/api/health');if(!r.ok)throw Error();const s=await r.json();health=s.status==='ok'?Object.fromEntries(s.games.map(g=>[g.id,g])):{};}catch(e){health={}}}
-refreshHealth();setInterval(refreshHealth,30000);
+refreshHealth().then(render);setInterval(async()=>{await refreshHealth();if(!document.querySelector('details[open]'))render()},30000);
 </script></html>
