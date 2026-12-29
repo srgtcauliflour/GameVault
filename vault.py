@@ -152,13 +152,14 @@ class Vault:
    except (OSError,ValueError):missing.append(h)
   return missing
 
-def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_budget=4*1024**3,concurrency=2,health_state=None,contribution_gate=False,release_keys=None,enforce_version=False):
+def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_budget=4*1024**3,concurrency=2,health_state=None,contribution_gate=False,release_keys=None,enforce_version=False,catalogue_only=False):
  import shutil,threading,tempfile
  from limits import DownloadBudget
  budget=DownloadBudget(max_download,download_budget,concurrency)
  health_state=health_state if health_state is not None else {}
  class Handler(BaseHTTPRequestHandler):
   def do_POST(self):
+   if catalogue_only:self.send_error(404);return
    if urlparse(self.path).path!='/api/transfer' or release_keys is None:self.send_error(404);return
    try:
     n=int(self.headers.get('Content-Length','0'))
@@ -170,8 +171,12 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
    except (OSError,ValueError,TypeError,KeyError):self.send_error(403,'Transfer denied')
   def do_GET(self):
    path=urlparse(self.path).path
+   if catalogue_only:
+    if self.headers.get('Host')!='127.0.0.1:'+str(self.server.server_port):self.send_error(403);return
+    if path not in ('/','/api/catalogue/search','/api/explorer-mode'):self.send_error(404);return
    try:
     if path=='/':b=Path(__file__).with_name('index.html').read_bytes();typ='text/html'
+    elif path=='/api/explorer-mode':b=canonical({'catalogue_only':catalogue_only});typ='application/json'
     elif path=='/api/version':
      from version_negotiation import announce
      from urllib.parse import parse_qs
