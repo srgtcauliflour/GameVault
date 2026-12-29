@@ -3,12 +3,13 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from vault import valid_hash
 def defaults():
-    return dict(root=str(Path.home()/'GameVault'),quota=50,peers='',pins='',cert='',key='',secure=False)
+    return dict(root=str(Path.home()/'GameVault'),quota=50,peers='',pins='',cert='',key='',secure=False,auto_update=True)
 def validate(s):
     if not isinstance(s,dict):raise ValueError('settings object required')
     s=dict(defaults(),**s)
     if not all(isinstance(s[k],str) for k in ('root','peers','pins','cert','key')) or not s['root'].strip():raise ValueError('invalid paths')
     if type(s['quota']) is not int or not 0<=s['quota']<=2**30:raise ValueError('invalid quota')
+    if type(s['auto_update']) is not bool:raise ValueError('invalid automatic update flag')
     if type(s['secure']) is not bool:raise ValueError('invalid secure flag')
     return {k:s[k] for k in defaults()}
 def load(path):
