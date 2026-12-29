@@ -239,6 +239,14 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
      from community_catalogue import project_claims
      cat['community_claims']=project_claims(v,records)
      b=canonical(cat);typ='application/json'
+    elif path=='/api/signed-ledger-page':
+     from ledger_proof import sign
+     from urllib.parse import parse_qs
+     try:
+      q=parse_qs(urlparse(self.path).query,max_num_fields=3)
+      if not set(q)<= {'after','epoch','nonce'} or any(len(x)!=1 for x in q.values()):raise ValueError('query')
+      b=canonical(sign(v,q.get('nonce',[''])[0],int(q.get('after',['0'])[0]),q.get('epoch',[''])[0]));typ='application/json'
+     except ValueError:self.send_error(400,'Invalid ledger proof request');return
     elif path=='/api/ledger-page':
      from ledger_sync import page
      from urllib.parse import parse_qs
