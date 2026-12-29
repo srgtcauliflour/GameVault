@@ -6,12 +6,8 @@ def bounds(prefix):
     if not isinstance(prefix,str) or not re.fullmatch('[0-9a-f]{0,64}',prefix):raise ValueError('prefix')
     return prefix.ljust(64,'0'),prefix.ljust(64,'f')
 def summary(v,prefix=''):
-    lo,hi=bounds(prefix)
-    h=hashlib.sha256(b'GameVault/record-set/v1\x00');count=0
-    with v.conn() as c:
-        for (rid,) in c.execute('SELECT id FROM records WHERE id BETWEEN ? AND ? ORDER BY id',(lo,hi)):
-            h.update(bytes.fromhex(rid));count+=1
-    return dict(prefix=prefix,count=count,digest=h.hexdigest())
+    from ledger_merkle import summary as cached
+    return cached(v,prefix)
 def records(v,prefix):
     lo,hi=bounds(prefix)
     with v.conn() as c:
