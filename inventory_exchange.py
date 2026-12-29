@@ -55,3 +55,38 @@ def cached(v,pin):
         state=c.execute('SELECT complete FROM remote_chunk_state WHERE peer=?',(pin,)).fetchone()
         if not state or not state[0]:return None
         return dict(c.execute('SELECT hash,size FROM remote_chunks WHERE peer=?',(pin,)))
+
+META_DOMAIN=b'GameVault/inventory-meta/v1\x00'
+def advertise(v,nonce):
+    from placement import identity
+    from chunk_inventory import init as journal_init
+    from vault import valid_hash
+    if not valid_nonce(nonce):raise ValueError('nonce')
+    k=key(v)
+    with v.conn() as c:
+        c.execute('BEGIN IMMEDIATE');journal_init(c)
+        epoch=c.execute('SELECT epoch FROM chunk_inventory_epoch WHERE slot=1').fetchone()[0]
+        tip=c.execute('SELECT coalesce(max(seq),0) FROM chunk_changes').fetchone()[0]
+    used=sum(p.stat().st_size for p in v.chunks.iterdir() if valid_hash(p.name))
+    body=dict(nonce=nonce,public_key=k.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw).hex(),id=identity(v),free=max(0,v.quota-used),epoch=epoch,tip=tip)
+    return dict(body,signature=k.sign(META_DOMAIN+canonical(body)).hex())
+def verify_meta(p,nonce,pin):
+    from vault import valid_hash
+    if not isinstance(p,dict) or set(p)!={'nonce','public_key','id','free','epoch','tip','signature'} or not valid_nonce(nonce) or p['nonce']!=nonce:raise ValueError('metadata')
+    pub=bytes.fromhex(p['public_key']);sig=bytes.fromhex(p['signature'])
+    if len(pub)!=32 or len(sig)!=64 or hashlib.sha256(pub).hexdigest()!=pin:raise ValueError('identity')
+    try:Ed25519PublicKey.from_public_bytes(pub).verify(sig,META_DOMAIN+canonical({k:v for k,v in p.items() if k!='signature'}))
+    except InvalidSignature as e:raise ValueError('signature') from e
+    if not isinstance(p['id'],str) or not 1<=len(p['id'])<=128 or not valid_hash(p['epoch']) or any(type(p[x]) is not int or not 0<=p[x]<=2**63-1 for x in ('free','tip')):raise ValueError('metadata fields')
+    return p
+def remote_inventory(v,url,pin,fetch):
+    nonce=challenge()
+    meta=verify_meta(json.loads(fetch(url,'/api/inventory-meta?nonce='+nonce,4096)),nonce,pin)
+    if checkpoint(v,pin)!=(meta['epoch'],meta['tip']) or cached(v,pin) is None:
+        if not pull(v,url,pin,fetch):return None
+    with v.conn() as c:
+        c.execute('BEGIN');init(c)
+        state=c.execute('SELECT epoch,cursor,complete FROM remote_chunk_state WHERE peer=?',(pin,)).fetchone()
+        if not state or state!=(meta['epoch'],meta['tip'],1):return None
+        held=dict(c.execute('SELECT hash,size FROM remote_chunks WHERE peer=?',(pin,)))
+    return dict(id=meta['id'],free=meta['free'],held=held)
