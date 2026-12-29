@@ -5,10 +5,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError('peer redirects disabled')
 
 from vault import Vault,CHUNK
-def fetch(peer,path,limit):
+def fetch(peer,path,limit,tls_context=None):
     u=urlsplit(peer)
     if u.scheme not in ('http','https') or not u.hostname or u.username or u.password or u.query or u.fragment:raise ValueError('invalid peer URL')
-    with urllib.request.build_opener(NoRedirect()).open(peer.rstrip('/')+path,timeout=10) as r:
+    with urllib.request.build_opener(NoRedirect(),urllib.request.HTTPSHandler(context=tls_context)).open(peer.rstrip('/')+path,timeout=10) as r:
         data=r.read(limit+1)
     if len(data)>limit:raise ValueError('response too large')
     return data
