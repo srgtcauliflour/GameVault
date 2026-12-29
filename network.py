@@ -27,7 +27,7 @@ def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False):
             if n['id'] in nodes or (pins is not None and fp in fingerprints):
                 reachable.append(url);continue
             from ledger_sync import pull
-            pull(v,url,fp if pins is not None else url,fetch)
+            pull(v,url,fp if pins is not None else url,fetch,pin=fp if pins is not None else None)
             nodes[n['id']]=n;sources[n['id']]=url;reachable.append(url)
             if pins is not None:fingerprints.add(fp)
 
