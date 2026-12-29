@@ -23,7 +23,7 @@ def main():
     p.add_argument('--release-policy',help='Initial signed release policy JSON')
     p.add_argument('--release-keys',help='JSON array of trusted release public keys; enables version observation')
     p.add_argument('--audit-interval',type=float,default=30)
-    p.add_argument('--audit-budget',type=int,default=256)
+    p.add_argument('--audit-budget',type=int,default=None)
     p.add_argument('--claim-budget',type=int,default=4,help='Community claim pages per cycle; zero disables')
     p.add_argument('--follow-trusted-endpoints',action='store_true',help='Opt in to signed endpoint changes for already pinned identities')
     p.add_argument('--max-download',type=int,default=2*1024**3,help='Maximum file bytes')
@@ -48,7 +48,7 @@ def main():
     if (a.advertise or a.peer_exchange or a.follow_trusted_endpoints) and not a.secure:p.error('peer exchange requires secure mode')
     if min(a.max_download,a.download_budget,a.download_concurrency,a.health_interval)<=0 or not 0<=a.health_budget<=4096:p.error('invalid download or health settings')
     if not 0<=a.claim_budget<=32:p.error('invalid claim budget')
-    if not 1<=a.audit_budget<=4096 or not 0<a.audit_interval<=86400:p.error('invalid audit settings')
+    if (a.audit_budget is not None and not 1<=a.audit_budget<=4096) or not 0<a.audit_interval<=86400:p.error('invalid audit settings')
     from claim_sync import ClaimSync
     claim_sync=ClaimSync()
     v=Vault(a.root,a.quota)
