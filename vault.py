@@ -157,6 +157,10 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
    path=urlparse(self.path).path
    try:
     if path=='/':b=Path(__file__).with_name('index.html').read_bytes();typ='text/html'
+    elif path=='/api/version':
+     from version_negotiation import announce
+     from urllib.parse import parse_qs
+     b=canonical(announce(v,parse_qs(urlparse(self.path).query).get('nonce',[''])[0]));typ='application/json'
     elif path=='/api/signed-inventory':
      from auth import sign_inventory
      from urllib.parse import parse_qs
