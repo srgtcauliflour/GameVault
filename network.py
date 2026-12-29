@@ -11,9 +11,9 @@ def validate_inventory(n):
     if not isinstance(n.get('held'),dict) or not all(valid_hash(h) and type(s) is int and 0<s<=CHUNK for h,s in n['held'].items()):raise ValueError('inventory')
     return n
 
-def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False):
+def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False,background_audit=False):
     from chunk_inventory import refresh
-    local=refresh(v);nodes={local['id']:local};sources={};pending={};errors=[]
+    local=refresh(v,budget=0 if background_audit else None);nodes={local['id']:local};sources={};pending={};errors=[]
     reachable=[];fingerprints=set()
     for url in peers:
         try:
