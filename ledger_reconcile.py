@@ -26,7 +26,7 @@ def compare(v,url,fetch,prefix='',budget=32,frontier=None):
     if len(frontier)>4096:raise ValueError('frontier limit')
     for p in frontier:bounds(p)
     while frontier and checked<budget:
-        p=frontier.pop(0);local=summary(v,p)
+        p=frontier.pop();local=summary(v,p)
         remote=json.loads(fetch(url,'/api/ledger-summary?prefix='+p,4096));checked+=1
         if not isinstance(remote,dict) or set(remote)!={'prefix','count','digest'} or remote['prefix']!=p or type(remote['count']) is not int or not 0<=remote['count']<=2**63-1 or not valid_hash(remote['digest']):raise ValueError('summary')
         if remote==local:continue
