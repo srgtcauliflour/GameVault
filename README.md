@@ -211,3 +211,6 @@ Executed a local synthetic reproduction of current SQLite schema and SQL query w
 
 ## v0.29f.5 catalogue optimisation pass
 Added persistent readiness marker, trigger-invalidated global statistics cache, transactional preservation of readiness on normal ledger acceptance, and read-only warm search path. Empty text filters skip substring predicate. Remaining: filtered distinct counts and grouping scans, FTS/trigram, cursor pagination, WAL evaluation, cache invalidation on unsupported direct SQL edits, and concurrency testing. No post-change benchmark executed; no speedup claimed. CI unverified. Automatic updater paused.
+
+## v0.29f.6 local-first explorer
+Desktop Explorer starts independent ephemeral-port loopback catalogue-only service, even when peer node stopped. Same local ledger/index; strict Host check, GET allowlist, no transfers, health polling or peer requests in offline mode. Separate Downloads button opens existing connected loopback node explorer with contribution gate. Public explorer unchanged in principle. Catalogue completeness still depends on existing ledger sync; no global completeness guarantee, incremental metadata sync and cached artwork pending. Tests committed, CI and packaged desktop/browser validation unverified. FTS and cursor optimisation deferred to next milestone; updater paused.
