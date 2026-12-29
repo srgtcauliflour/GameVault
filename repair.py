@@ -21,12 +21,12 @@ def audit(v):
         except (OSError,ValueError):corrupt.append(h)
     return dict(healthy=sorted(healthy),corrupt=sorted(corrupt),absent=sorted(absent))
 
-def repair_corrupt(v,peers):
+def repair_corrupt(v,peers,pool=None):
     sizes=manifest_sizes(v);result=dict(repaired=[],failed=[])
     for h in audit(v)['corrupt']:
         for url in peers:
             try:
-                b=fetch(url,'/chunks/'+h,CHUNK)
+                b=pool.get(url,h,sizes[h]) if pool else fetch(url,'/chunks/'+h,CHUNK)
                 if len(b)!=sizes[h]:raise ValueError('size mismatch')
                 v.put(h,b);result['repaired'].append(h);break
             except (OSError,ValueError):continue
