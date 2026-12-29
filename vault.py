@@ -204,7 +204,7 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
      if not budget.acquire(size,shutil.disk_usage(tempfile.gettempdir()).free):self.send_error(503);return
      try:
       from downloads import reconstruct
-      with reconstruct(v,r,pins,mirrors) as stream:
+      with reconstruct(v,r,pins,mirrors,authenticated=release_keys is not None) as stream:
        self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(r['file']['size']));self.send_header('Content-Disposition','attachment; filename="'+rid+'.bin"');self.end_headers();shutil.copyfileobj(stream,self.wfile)
      finally:budget.release(size)
      return
