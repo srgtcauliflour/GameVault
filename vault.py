@@ -208,6 +208,18 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
        self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(r['file']['size']));self.send_header('Content-Disposition','attachment; filename="'+rid+'.bin"');self.end_headers();shutil.copyfileobj(stream,self.wfile)
      finally:budget.release(size)
      return
+    elif path=='/api/catalogue/search':
+     from catalogue_search import search
+     from urllib.parse import parse_qs
+     try:
+      if len(self.path)>4096:raise ValueError('query too long')
+      q=parse_qs(urlparse(self.path).query,max_num_fields=8)
+      if any(len(x)!=1 for x in q.values()) or not set(q)<= {'q','platform','region','revision','sort','page','limit'}:raise ValueError('query fields')
+      args={k:x[0] for k,x in q.items()}
+      for k in ('page','limit'):
+       if k in args:args[k]=int(args[k])
+      b=canonical(search(v.records(),**args));typ='application/json'
+     except ValueError:self.send_error(400,'Invalid catalogue query');return
     elif path=='/api/catalogue':
      from catalogue import project
      from release_metadata import resolve,entries
