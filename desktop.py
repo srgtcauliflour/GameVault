@@ -16,7 +16,7 @@ class Desktop:
         self.path.set(s['root']);self.quota.set(str(s['quota']));self.peers.set(s['peers'])
         self.pins=tk.StringVar(value=s['pins']);self.cert=tk.StringVar(value=s['cert']);self.key=tk.StringVar(value=s['key']);self.secure=tk.BooleanVar(value=s['secure']);self.stats=tk.StringVar();self.contribution=tk.StringVar()
         self.auto_update=tk.BooleanVar(value=s['auto_update'])
-        self.running_secure=False
+        self.running_secure=False;self.local_explorer=None;self.explorer_root=None
         panel=ttk.Frame(root,padding=16);panel.pack(fill='both',expand=True)
         ttk.Label(panel,text='GAMEVAULT',font=('TkDefaultFont',22,'bold')).pack(anchor='w')
         for label,var in [('Storage directory',self.path),('Storage quota (GiB)',self.quota),('Trusted peer URLs (space separated)',self.peers)]:
@@ -45,7 +45,15 @@ class Desktop:
         try:save(self.settings_path,self.settings());self.status.set('Settings saved')
         except (OSError,ValueError) as e:messagebox.showerror('Settings',str(e))
     def explorer(self):
-        webbrowser.open(('https' if self.running_secure else 'http')+'://127.0.0.1:8080')
+        try:
+            from local_explorer import LocalExplorer
+            v=self.vault()
+            if self.local_explorer and self.explorer_root!=v.root:
+                self.local_explorer.close();self.local_explorer=None
+            if self.local_explorer is None:
+                self.local_explorer=LocalExplorer(v);self.explorer_root=v.root
+            webbrowser.open(self.local_explorer.url)
+        except (OSError,ValueError) as e:messagebox.showerror('Explorer',str(e))
     def vault(self):return Vault(self.path.get(),int(self.quota.get())*1024**3)
     def refresh(self):
         try:
@@ -109,6 +117,7 @@ class Desktop:
     def close(self):
         if self.busy:
             messagebox.showinfo('GameVault','Wait for the active operation to finish.');return
+        if self.local_explorer:self.local_explorer.close()
         self.stop();self.root.destroy()
 if __name__=='__main__':
     if len(sys.argv)>1 and sys.argv[1]=='--node':
