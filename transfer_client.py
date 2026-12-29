@@ -7,19 +7,19 @@ from version_negotiation import check
 from transfer_transport import sign
 from vault import canonical,CHUNK,H,valid_hash
 class TransferClient:
-    def __init__(self,v,url,pin,record):
+    def __init__(self,v,url,pin,record,tls_context=None):
         u=urlsplit(url)
         if u.scheme!='https' or not u.hostname or u.username or u.password or u.query or u.fragment or u.path not in ('','/'):raise ValueError('HTTPS origin required')
-        self.v=v;self.url=url.rstrip('/');self.pin=pin;self.record=record;self.token=None
+        self.v=v;self.url=url.rstrip('/');self.pin=pin;self.record=record;self.token=None;self.tls_context=tls_context
     def request(self,action,chunk='',limit=8192):
         body=sign(self.v,action,self.record,self.token or '',chunk)
         req=urllib.request.Request(self.url+'/api/transfer',data=canonical(body),headers={'Content-Type':'application/json'})
-        with urllib.request.build_opener(NoRedirect()).open(req,timeout=15) as response:data=response.read(limit+1)
+        with urllib.request.build_opener(NoRedirect(),urllib.request.HTTPSHandler(context=self.tls_context)).open(req,timeout=15) as response:data=response.read(limit+1)
         if len(data)>limit:raise ValueError('transfer response too large')
         return data
     def __enter__(self):
         nonce=challenge()
-        check(json.loads(fetch(self.url,'/api/version?nonce='+nonce,65536)),nonce,self.pin)
+        check(json.loads(fetch(self.url,'/api/version?nonce='+nonce,65536,tls_context=self.tls_context)),nonce,self.pin)
         token=json.loads(self.request('begin'))['token']
         if not valid_hash(token):raise ValueError('session token')
         self.token=token
