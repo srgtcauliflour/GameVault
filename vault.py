@@ -57,6 +57,8 @@ class Vault:
    for parent in p:
     if not c.execute('SELECT 1 FROM records WHERE id=?',(parent,)).fetchone():raise ValueError('missing parent')
    c.execute('INSERT OR IGNORE INTO records VALUES (?,?)',(r['id'],canonical(r).decode()))
+   from catalogue_index import init,insert
+   init(c);insert(c,r)
  def heads(self):
   rs=self.records();return sorted({r['id'] for r in rs}-{p for r in rs for p in r['parents']})
  def add(self,path,game,rights,content_defined=True):
@@ -209,7 +211,7 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
      finally:budget.release(size)
      return
     elif path=='/api/catalogue/search':
-     from catalogue_search import search
+     from catalogue_index import search
      from urllib.parse import parse_qs
      try:
       if len(self.path)>4096:raise ValueError('query too long')
@@ -218,7 +220,7 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
       args={k:x[0] for k,x in q.items()}
       for k in ('page','limit'):
        if k in args:args[k]=int(args[k])
-      b=canonical(search(v.records(),**args));typ='application/json'
+      b=canonical(search(v,**args));typ='application/json'
      except ValueError:self.send_error(400,'Invalid catalogue query');return
     elif path=='/api/catalogue':
      from catalogue import project
