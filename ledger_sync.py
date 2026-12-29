@@ -41,14 +41,20 @@ def validate_page(p,epoch,cursor):
         last=seq
     if p['more']!=(last<tip) or (p['more'] and not p['rows']):raise ValueError('inconsistent continuation')
     return after
-def pull(v,url,identity,fetch,budget=4):
+def pull(v,url,identity,fetch,budget=4,pin=None):
     if type(budget) is not int or not 1<=budget<=32:raise ValueError('budget')
     with v.conn() as c:
         c.execute('BEGIN IMMEDIATE');init(c)
         state=c.execute('SELECT epoch,cursor FROM ledger_sync_state WHERE peer=?',(identity,)).fetchone()
     epoch,cursor=state or ('',0);accepted=0
     for _ in range(budget):
-        p=json.loads(fetch(url,'/api/ledger-page?after='+str(cursor)+'&epoch='+epoch,MAX_BYTES))
+        query='?after='+str(cursor)+'&epoch='+epoch
+        if pin is not None:
+            from auth import challenge
+            from ledger_proof import verify
+            nonce=challenge()
+            p=verify(json.loads(fetch(url,'/api/signed-ledger-page'+query+'&nonce='+nonce,MAX_BYTES+2048)),nonce,cursor,epoch,pin)
+        else:p=json.loads(fetch(url,'/api/ledger-page'+query,MAX_BYTES))
         cursor=validate_page(p,epoch,cursor);epoch=p['epoch']
         for seq,r in p['rows']:
             v.accept(r);cursor=seq;accepted+=1
