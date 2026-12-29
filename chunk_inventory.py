@@ -27,6 +27,10 @@ def refresh(v):
                 c.execute('INSERT OR REPLACE INTO chunk_inventory VALUES (?,?)',(h,n))
                 c.execute('INSERT INTO chunk_changes(hash,size) VALUES (?,?)',(h,n))
             compact(c)
+            c.execute('CREATE TABLE IF NOT EXISTS inventory_freshness(slot INTEGER PRIMARY KEY,scanned INTEGER NOT NULL,oldest INTEGER NOT NULL,verified INTEGER NOT NULL)')
+            oldest,count=c.execute('SELECT coalesce(min(verified),0),count(*) FROM storage_audit').fetchone()
+            import time
+            c.execute('INSERT OR REPLACE INTO inventory_freshness VALUES (1,?,?,?)',(int(time.time()),oldest,count))
         return snapshot
 def page(v,epoch='',after=0):
     if type(after) is not int or not 0<=after<=2**63-1 or (epoch and not valid_hash(epoch)):raise ValueError('cursor')
