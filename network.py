@@ -26,12 +26,11 @@ def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False):
                 n=validate_inventory(json.loads(fetch(url,'/api/inventory',LIMIT)))
             if n['id'] in nodes or (pins is not None and fp in fingerprints):
                 reachable.append(url);continue
-            records=json.loads(fetch(url,'/api/records',LIMIT))
-            if not isinstance(records,list):raise ValueError('records')
+            from ledger_sync import pull
+            pull(v,url,fp if pins is not None else url,fetch)
             nodes[n['id']]=n;sources[n['id']]=url;reachable.append(url)
             if pins is not None:fingerprints.add(fp)
-            for r in records:
-                if isinstance(r,dict) and valid_hash(r.get('id')) and r['id'] not in known:pending[r['id']]=r
+
         except (OSError,ValueError,TypeError,KeyError) as e:errors.append(str(e))
     while pending:
         progress=False
