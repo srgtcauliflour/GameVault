@@ -18,11 +18,14 @@ class TransportTests(unittest.TestCase):
             trusted=set(e['signatures']);remember(v,e,trusted)
             req=sign(client,'begin',r['id'])
             pin=hashlib.sha256(bytes.fromhex(req['body']['public_key'])).hexdigest()
-            with server(v,'127.0.0.1',0,pins={'client':pin},release_keys=trusted) as s:
+            with server(v,'127.0.0.1',0,pins={'client':pin},release_keys=trusted,enforce_version=True) as s:
                 t=threading.Thread(target=s.serve_forever,daemon=True);t.start()
                 try:
                     def post(q):
                         with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:'+str(s.server_port)+'/api/transfer',data=canonical(q)),timeout=5) as response:return response.read()
+                    with self.assertRaises(urllib.error.HTTPError) as denied:
+                        urllib.request.urlopen('http://127.0.0.1:'+str(s.server_port)+'/chunks/'+r['file']['chunks'][0],timeout=5)
+                    self.assertEqual(denied.exception.code,403)
                     token=json.loads(post(req))['token']
                     with self.assertRaises(urllib.error.HTTPError):post(req)
                     self.assertEqual(post(sign(client,'chunk',r['id'],token,r['file']['chunks'][0])),b'example')
