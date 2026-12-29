@@ -222,3 +222,6 @@ Signed summary/prefix endpoints bind nonce, kind, prefix and payload to pinned E
 
 ## v0.29f.14 reconciliation reliability
 Incremental pull failure no longer excludes a peer with validated inventory from reconciliation/replication. Removed obsolete full local record scan and pending loop in network.cycle. Depth-first prefix traversal reduces frontier growth; persisted five-minute cooldown on reconciliation failure. Tests added. Previous CI run 52525264798 was queued when checked; no passing results confirmed. Remaining: oversized record recovery, independent worker/global budget, actual CI fixes, incremental inventories. Updater paused.
+
+## v0.29f.15 chunk inventory journal foundation
+Persistent verified chunk index and append-only add/remove change journal, epoch and cursor pages capped at 256 rows. Cycle start refresh uses existing full verified inventory under storage lock; corruption appears as removal, repair as addition. /api/chunk-changes unsigned prototype, no remote consumer or signed delta exchange yet; existing full inventory remains authoritative. Journal unbounded, refresh still hashes all files, changes after refresh visible next cycle. Tests added, CI run 52525709145 queued at check; no passing results confirmed. Next signed pages, remote transactional cache, compaction/reset and efficient audit. Updater paused.
