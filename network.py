@@ -12,7 +12,8 @@ def validate_inventory(n):
     return n
 
 def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False):
-    local=inventory(v);nodes={local['id']:local};sources={};pending={};errors=[]
+    from chunk_inventory import refresh
+    local=refresh(v);nodes={local['id']:local};sources={};pending={};errors=[]
     reachable=[];fingerprints=set()
     for url in peers:
         try:
