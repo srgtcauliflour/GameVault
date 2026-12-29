@@ -4,6 +4,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from vault import canonical,valid_hash
 from peer import NoRedirect
+GITHUB_RELEASE='https://github.com/srgtcauliflour/GameVault/releases/download/'
+class ReleaseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        u=urlsplit(newurl)
+        if u.scheme!='https' or u.hostname not in ('release-assets.githubusercontent.com','objects.githubusercontent.com') or u.username or u.password or u.port not in (None,443):raise ValueError('untrusted release redirect')
+        return super().redirect_request(req,fp,code,msg,headers,newurl)
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.exceptions import InvalidSignature
 DOMAIN=b'GameVault/update-artifacts/v1\x00'
@@ -22,7 +28,7 @@ def verify(envelope,policy,trusted_keys,threshold=2):
         if not valid_hash(a['sha256']) or type(a['size']) is not int or not 0<a['size']<=MAX_PACKAGE:raise ValueError('artifact integrity')
         if not isinstance(a['url'],str) or len(a['url'])>2048:raise ValueError('artifact URL')
         u=urlsplit(a['url'])
-        if u.scheme!='https' or not u.hostname or u.username or u.password or u.fragment:raise ValueError('HTTPS required')
+        if not a['url'].startswith(GITHUB_RELEASE) or u.scheme!='https' or u.hostname!='github.com' or u.username or u.password or u.fragment or u.query or u.port not in (None,443) or any(x in ('.','..') for x in u.path.split('/')) or '%' in u.path or '\\' in u.path:raise ValueError('official GitHub release required')
     sigs=envelope['signatures']
     if not isinstance(sigs,dict) or len(sigs)>32:raise ValueError('signatures')
     valid=set()
@@ -56,7 +62,7 @@ def stage(envelope,policy,trusted_keys,target,directory):
     try:
         with tempfile.NamedTemporaryFile(dir=directory,delete=False) as f:
             temp=Path(f.name);h=hashlib.sha256();size=0
-            with urllib.request.build_opener(NoRedirect()).open(a['url'],timeout=30) as response:
+            with urllib.request.build_opener(ReleaseRedirect()).open(a['url'],timeout=30) as response:
                 while block:=response.read(min(1024*1024,a['size']-size+1)):
                     size+=len(block)
                     if size>a['size']:raise ValueError('oversized package')
