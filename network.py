@@ -11,7 +11,7 @@ def validate_inventory(n):
     if not isinstance(n.get('held'),dict) or not all(valid_hash(h) and type(s) is int and 0<s<=CHUNK for h,s in n['held'].items()):raise ValueError('inventory')
     return n
 
-def cycle(v,peers,replicas=10,pins=None,populate=False):
+def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False):
     local=inventory(v);nodes={local['id']:local};sources={};pending={};errors=[]
     known={r['id'] for r in v.records()};reachable=[];fingerprints=set()
     for url in peers:
@@ -44,7 +44,16 @@ def cycle(v,peers,replicas=10,pins=None,populate=False):
             del pending[h];progress=True
         if not progress:break
     from repair import repair_corrupt
-    repair=repair_corrupt(v,list(sources.values()))
+    from transfer_client import SegmentPool
+    pool=SegmentPool(v,pins) if authenticated else None
+    try:
+        return _replicate(v,nodes,sources,reachable,pending,errors,replicas,populate,pool)
+    finally:
+        if pool:pool.close()
+
+def _replicate(v,nodes,sources,reachable,pending,errors,replicas,populate,pool):
+    from repair import repair_corrupt
+    repair=repair_corrupt(v,list(sources.values()),pool=pool)
     local=inventory(v);nodes[local['id']]=local
     from repair import manifest_sizes
     chunks=manifest_sizes(v)
@@ -66,7 +75,7 @@ def cycle(v,peers,replicas=10,pins=None,populate=False):
         for i,url in sorted(sources.items()):
             if nodes[i]['held'].get(h)!=chunks[h]:continue
             try:
-                b=fetch(url,'/chunks/'+h,CHUNK)
+                b=pool.get(url,h,chunks[h]) if pool else fetch(url,'/chunks/'+h,CHUNK)
                 if len(b)!=chunks[h]:raise ValueError('size mismatch')
                 v.put(h,b);fetched.append(h);break
             except (OSError,ValueError) as e:errors.append(str(e))
