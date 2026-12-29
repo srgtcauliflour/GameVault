@@ -6,7 +6,10 @@ from auth import challenge,verify_inventory
 from mirror import verify
 from network import LIMIT,validate_inventory
 
-def reconstruct(v,record,pins=None,mirrors=None):
+def reconstruct(v,record,pins=None,mirrors=None,authenticated=False):
+    from contextlib import ExitStack
+    from transfer_client import TransferClient
+    sessions=ExitStack();clients={}
     sources=[];archives=[]
     for url,pin in sorted((pins or {}).items()):
         try:
@@ -33,7 +36,10 @@ def reconstruct(v,record,pins=None,mirrors=None):
                 candidates += [(u,'/'+entries[h]['path']) for u,entries in archives if h in entries and entries[h]['size']==size]
                 for u,path in candidates:
                     try:
-                        raw=fetch(u,path,CHUNK)
+                        if authenticated and path=='/chunks/'+h and u in (pins or {}):
+                            if u not in clients:clients[u]=sessions.enter_context(TransferClient(v,u,pins[u],record['id']))
+                            raw=clients[u].chunk(h,size)
+                        else:raw=fetch(u,path,CHUNK)
                         if len(raw)==size and H(raw)==h:
                             b=raw
                             try:v.put(h,b)
@@ -45,3 +51,4 @@ def reconstruct(v,record,pins=None,mirrors=None):
         if total!=record['file']['size'] or sha.hexdigest()!=record['file']['sha256']:raise ValueError('file integrity failure')
         out.seek(0);return out
     except BaseException:out.close();raise
+    finally:sessions.close()
