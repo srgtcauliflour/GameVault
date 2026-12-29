@@ -147,12 +147,22 @@ class Vault:
    except (OSError,ValueError):missing.append(h)
   return missing
 
-def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_budget=4*1024**3,concurrency=2,health_state=None,contribution_gate=False):
+def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_budget=4*1024**3,concurrency=2,health_state=None,contribution_gate=False,release_keys=None):
  import shutil,threading,tempfile
  from limits import DownloadBudget
  budget=DownloadBudget(max_download,download_budget,concurrency)
  health_state=health_state if health_state is not None else {}
  class Handler(BaseHTTPRequestHandler):
+  def do_POST(self):
+   if urlparse(self.path).path!='/api/transfer' or release_keys is None:self.send_error(404);return
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    if not 0<n<=8192:self.send_error(413);return
+    self.connection.settimeout(15)
+    from transfer_transport import handle
+    b,typ=handle(v,json.loads(self.rfile.read(n)),pins or {},release_keys)
+    self.send_response(200);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
+   except (OSError,ValueError,TypeError,KeyError):self.send_error(403,'Transfer denied')
   def do_GET(self):
    path=urlparse(self.path).path
    try:
