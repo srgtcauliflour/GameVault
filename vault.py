@@ -197,9 +197,11 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
     elif path=='/api/catalogue':
      from catalogue import project
      from release_metadata import resolve,entries
-     cat=project(v.records());cat['relationships']=resolve(cat,entries(v))
+     records=v.records();cat=project(records);cat['relationships']=resolve(cat,entries(v))
      from reference_index import catalogue_claims
-     cat['reference_claims']=catalogue_claims(v,v.records())
+     cat['reference_claims']=catalogue_claims(v,records)
+     from community_catalogue import project_claims
+     cat['community_claims']=project_claims(v,records)
      b=canonical(cat);typ='application/json'
     elif path=='/api/records':b=canonical(v.records());typ='application/json'
     elif path.startswith('/chunks/'):b=v.get(path.split('/')[-1]);typ='application/octet-stream'
