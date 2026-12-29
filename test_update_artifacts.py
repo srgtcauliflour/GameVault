@@ -8,7 +8,7 @@ from update_artifacts import DOMAIN,verify,stage
 class ArtifactTests(unittest.TestCase):
     def test_signed_staging_and_rejection(self):
         data=b'example update';policy=dict(epoch=2,version='1.0.0')
-        b=dict(**policy,artifacts={'linux-x86_64':dict(url='https://example.invalid/package',sha256=hashlib.sha256(data).hexdigest(),size=len(data))})
+        b=dict(**policy,artifacts={'linux-x86_64':dict(url='https://github.com/srgtcauliflour/GameVault/releases/download/v1.0.0/package',sha256=hashlib.sha256(data).hexdigest(),size=len(data))})
         keys=[Ed25519PrivateKey.generate() for _ in range(2)]
         def envelope():
             return dict(body=b,signatures={k.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw).hex():k.sign(DOMAIN+canonical(b)).hex() for k in keys})
