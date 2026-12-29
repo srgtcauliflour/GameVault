@@ -68,7 +68,7 @@ def main():
         from directory import endpoint
         endpoint(a.advertise)
     with ExitStack() as stack:
-        s=stack.enter_context(server(v,a.host,a.port,pins=pins,mirrors=mirrors,max_download=a.max_download,download_budget=a.download_budget,concurrency=a.download_concurrency,health_state=health_state,contribution_gate=a.contribution_gate,release_keys=release_keys))
+        s=stack.enter_context(server(v,a.host,a.port,pins=pins,mirrors=mirrors,max_download=a.max_download,download_budget=a.download_budget,concurrency=a.download_concurrency,health_state=health_state,contribution_gate=a.contribution_gate,release_keys=release_keys,enforce_version=a.enforce_version))
         if a.tls_cert:
             ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.minimum_version=ssl.TLSVersion.TLSv1_2
             ctx.load_cert_chain(a.tls_cert,a.tls_key);s.socket=ctx.wrap_socket(s.socket,server_side=True)
@@ -90,7 +90,7 @@ def main():
                 if a.enforce_version:
                     from version_negotiation import admission
                     admitted,reports,local_status=admission(v,attempted,pins,release_keys)
-                result=cycle(v,admitted,a.replicas,pins=pins,populate=a.populate)
+                result=cycle(v,admitted,a.replicas,pins=pins,populate=a.populate,authenticated=a.enforce_version)
                 if a.enforce_version:result['version_admission']=dict(local=local_status,peers=reports,admitted=admitted)
                 retries.update(admitted,result['reachable'])
                 result['community_claims']=claim_sync.cycle(v,result['reachable'],a.claim_budget)
@@ -107,7 +107,7 @@ def main():
                 if time.monotonic()>=next_health:
                     from health import inspect
                     try:
-                        snapshot=inspect(v,{u:pins[u] for u in admitted} if a.enforce_version else pins or {},a.health_budget,a.replicas)
+                        snapshot=inspect(v,{u:pins[u] for u in admitted} if a.enforce_version else pins or {},a.health_budget,a.replicas,authenticated=a.enforce_version)
                         health_state['snapshot']=dict(status='ok',observed_at=int(time.time()),target=snapshot['target'],games=snapshot['games'],remote_checks=snapshot['remote_checks'])
                     except (OSError,ValueError,TypeError,KeyError):
                         health_state['snapshot']={'status':'unavailable'}
