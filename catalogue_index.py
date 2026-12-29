@@ -33,8 +33,12 @@ def search(v,q='',platform='',region='',revision='',sort='title',page=1,limit=24
     for k,x in [('platform',platform),('region',region),('revision',revision)]:
         if x:where.append(k+'=?');args.append(normal(x))
     clause=' AND '.join(where)
-    # Prepare once under a write transaction; warm queries use read snapshots.
+    # Warm queries avoid taking a reserved write lock.
     with v.conn() as c:
+        ready=c.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('catalogue_index_state','catalogue_stats_cache')").fetchone()[0]==2
+        if ready:ready=bool(c.execute('SELECT 1 FROM catalogue_index_state WHERE slot=1').fetchone() and c.execute('SELECT 1 FROM catalogue_stats_cache WHERE slot=1').fetchone())
+    if not ready:
+      with v.conn() as c:
         c.execute('BEGIN IMMEDIATE');sync(c)
         cached=c.execute('SELECT body FROM catalogue_stats_cache WHERE slot=1').fetchone()
         if not cached:
