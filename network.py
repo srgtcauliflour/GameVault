@@ -18,10 +18,15 @@ def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False):
     for url in peers:
         try:
             if pins is not None:
-                from auth import challenge,verify_inventory
+                from inventory_exchange import remote_inventory
                 if url not in pins:raise ValueError('untrusted peer URL')
-                nonce=challenge()
-                fp,raw=verify_inventory(json.loads(fetch(url,'/api/signed-inventory?nonce='+nonce,LIMIT)),nonce,pins[url])
+                fp=pins[url]
+                raw=remote_inventory(v,url,fp,fetch)
+                if raw is None:
+                    # Metadata synchronisation can progress while inventory catches up.
+                    from ledger_sync import pull
+                    pull(v,url,fp,fetch,pin=fp)
+                    reachable.append(url);continue
                 n=validate_inventory(raw)
             else:
                 n=validate_inventory(json.loads(fetch(url,'/api/inventory',LIMIT)))
