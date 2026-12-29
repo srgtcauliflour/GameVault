@@ -30,7 +30,7 @@ class Desktop:
         ttk.Label(panel,textvariable=self.stats).pack(anchor='w',pady=6)
         ttk.Label(panel,textvariable=self.contribution).pack(anchor='w')
         bar=ttk.Frame(panel);bar.pack(fill='x',pady=12)
-        for label,fn in [('Start node',self.start),('Stop',self.stop),('Import game',self.add),('Restore',self.restore),('Refresh',self.refresh),('Explorer',self.explorer),('Save settings',self.save_settings)]:
+        for label,fn in [('Start node',self.start),('Stop',self.stop),('Import game',self.add),('Restore',self.restore),('Refresh',self.refresh),('Explorer',self.explorer),('Downloads',self.download_explorer),('Save settings',self.save_settings)]:
             ttk.Button(bar,text=label,command=fn).pack(side='left')
         self.table=ttk.Treeview(panel,columns=('title','platform','size'),show='headings')
         for col in ('title','platform','size'):self.table.heading(col,text=col.title())
@@ -54,6 +54,10 @@ class Desktop:
                 self.local_explorer=LocalExplorer(v);self.explorer_root=v.root
             webbrowser.open(self.local_explorer.url)
         except (OSError,ValueError) as e:messagebox.showerror('Explorer',str(e))
+    def download_explorer(self):
+        if not self.proc or self.proc.poll() is not None:
+            messagebox.showinfo('Downloads','Start the network node first.');return
+        webbrowser.open(('https' if self.running_secure else 'http')+'://127.0.0.1:8080/')
     def vault(self):return Vault(self.path.get(),int(self.quota.get())*1024**3)
     def refresh(self):
         try:
