@@ -162,6 +162,10 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
      from urllib.parse import parse_qs
      nonce=parse_qs(urlparse(self.path).query).get('nonce',[''])[0]
      b=canonical(sign_inventory(v,nonce));typ='application/json'
+    elif path=='/api/community-claims':
+     from community_claims import page
+     from urllib.parse import parse_qs
+     b=canonical(page(v,parse_qs(urlparse(self.path).query).get('after',[''])[0]));typ='application/json'
     elif path=='/api/peers':
      from directory import entries
      b=canonical(entries(v));typ='application/json'
@@ -208,12 +212,24 @@ def serve(v,host,port):
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3);s=p.add_subparsers(dest='cmd',required=True)
  a=s.add_parser('add');a.add_argument('path');a.add_argument('--title',required=True);a.add_argument('--platform',required=True);a.add_argument('--region',default='Unknown');a.add_argument('--revision',default='Unknown');a.add_argument('--rights',required=True,choices=['public-domain','open-license','authorized'])
+ a=s.add_parser('sign-claim');a.add_argument('id');a.add_argument('--title',required=True);a.add_argument('--platform',required=True)
+ a=s.add_parser('import-claim');a.add_argument('path')
  a=s.add_parser('import-dat');a.add_argument('path')
  a=s.add_parser('verify-fingerprint');a.add_argument('id')
  a=s.add_parser('identify');a.add_argument('path');a.add_argument('--references');a.add_argument('--dat',action='append',default=[])
  a=s.add_parser('serve');a.add_argument('--host',default='127.0.0.1');a.add_argument('--port',type=int,default=8080)
  a=s.add_parser('sync');a.add_argument('peer');a=s.add_parser('export');a.add_argument('destination');a=s.add_parser('restore');a.add_argument('id');a.add_argument('path');s.add_parser('list');args=p.parse_args();v=Vault(args.root,args.quota)
  if args.cmd=='add':print(json.dumps(v.add(args.path,{k:getattr(args,k) for k in ('title','platform','region','revision')},args.rights),indent=2))
+ elif args.cmd=='sign-claim':
+  from community_claims import sign,accept
+  record=next((r for r in v.records() if r['id']==args.id),None)
+  if record is None:raise ValueError('unknown record')
+  claim=sign(v,record['file']['sha256'],record['file']['size'],args.title,args.platform);accept(v,claim);print(json.dumps(claim,indent=2))
+ elif args.cmd=='import-claim':
+  from community_claims import accept
+  with open(args.path,'rb') as f:raw=f.read(8193)
+  if len(raw)>8192:raise ValueError('claim too large')
+  print(json.dumps(dict(added=accept(v,json.loads(raw)))))
  elif args.cmd=='import-dat':
   from reference_index import import_dat
   print(json.dumps(import_dat(v,args.path),indent=2))
