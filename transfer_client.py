@@ -34,3 +34,22 @@ class TransferClient:
             try:self.request('close')
             except (OSError,ValueError,TypeError,KeyError):pass
             finally:self.token=None
+
+class SegmentPool:
+    """Reuse record-scoped sessions within one replication or audit cycle."""
+    def __init__(self,v,pins):
+        from contextlib import ExitStack
+        self.v=v;self.pins=pins;self.stack=ExitStack();self.clients={};self.records={}
+        from manifests import segments
+        for r in v.records():
+            for h,size in segments(r):self.records.setdefault(h,[]).append((r['id'],size))
+    def get(self,url,h,size):
+        for rid,n in self.records.get(h,[]):
+            if n!=size:continue
+            try:
+                k=(url,rid)
+                if k not in self.clients:self.clients[k]=self.stack.enter_context(TransferClient(self.v,url,self.pins[url],rid))
+                return self.clients[k].chunk(h,size)
+            except (OSError,ValueError,TypeError,KeyError):continue
+        raise ValueError('no authorized segment source')
+    def close(self):self.stack.close()
