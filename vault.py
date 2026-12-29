@@ -193,6 +193,14 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
     elif path=='/api/peers':
      from directory import entries
      b=canonical(entries(v));typ='application/json'
+    elif path=='/api/chunk-changes':
+     from chunk_inventory import page
+     from urllib.parse import parse_qs
+     try:
+      q=parse_qs(urlparse(self.path).query,max_num_fields=2)
+      if not set(q)<= {'epoch','after'} or any(len(x)!=1 for x in q.values()):raise ValueError('query')
+      b=canonical(page(v,q.get('epoch',[''])[0],int(q.get('after',['0'])[0])));typ='application/json'
+     except ValueError:self.send_error(400,'Invalid inventory cursor');return
     elif path=='/api/inventory':
      from placement import inventory
      b=canonical(inventory(v));typ='application/json'
