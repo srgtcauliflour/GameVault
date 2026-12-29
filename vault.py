@@ -193,6 +193,14 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
     elif path=='/api/peers':
      from directory import entries
      b=canonical(entries(v));typ='application/json'
+    elif path=='/api/signed-chunk-changes':
+     from inventory_exchange import sign
+     from urllib.parse import parse_qs
+     try:
+      q=parse_qs(urlparse(self.path).query,max_num_fields=3)
+      if not set(q)<= {'epoch','after','nonce'} or any(len(x)!=1 for x in q.values()):raise ValueError('query')
+      b=canonical(sign(v,q.get('nonce',[''])[0],q.get('epoch',[''])[0],int(q.get('after',['0'])[0])));typ='application/json'
+     except ValueError:self.send_error(400,'Invalid inventory proof request');return
     elif path=='/api/chunk-changes':
      from chunk_inventory import page
      from urllib.parse import parse_qs
