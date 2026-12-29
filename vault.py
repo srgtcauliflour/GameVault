@@ -193,6 +193,14 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
     elif path=='/api/peers':
      from directory import entries
      b=canonical(entries(v));typ='application/json'
+    elif path=='/api/inventory-meta':
+     from inventory_exchange import advertise
+     from urllib.parse import parse_qs
+     try:
+      q=parse_qs(urlparse(self.path).query,max_num_fields=1)
+      if set(q)!={'nonce'} or len(q['nonce'])!=1:raise ValueError('query')
+      b=canonical(advertise(v,q['nonce'][0]));typ='application/json'
+     except ValueError:self.send_error(400,'Invalid inventory metadata request');return
     elif path=='/api/signed-chunk-changes':
      from inventory_exchange import sign
      from urllib.parse import parse_qs
