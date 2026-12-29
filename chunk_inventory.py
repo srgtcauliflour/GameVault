@@ -1,0 +1,48 @@
+"""Verified inventory snapshots and bounded change journal."""
+import secrets
+from vault import valid_hash,CHUNK
+MAX_ROWS=256
+def init(c):
+    c.execute('CREATE TABLE IF NOT EXISTS chunk_inventory(hash TEXT PRIMARY KEY,size INTEGER NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS chunk_changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,hash TEXT NOT NULL,size INTEGER NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS chunk_inventory_epoch(slot INTEGER PRIMARY KEY,epoch TEXT NOT NULL)')
+    c.execute('INSERT OR IGNORE INTO chunk_inventory_epoch VALUES (1,?)',(secrets.token_hex(32),))
+def refresh(v):
+    from locking import storage_lock
+    from placement import inventory
+    with storage_lock(v.root/'storage.lock'):
+        snapshot=inventory(v)
+        with v.conn() as c:
+            c.execute('BEGIN IMMEDIATE');init(c)
+            old=dict(c.execute('SELECT hash,size FROM chunk_inventory'))
+            new=snapshot['held']
+            for h in sorted(old.keys()-new.keys()):
+                c.execute('DELETE FROM chunk_inventory WHERE hash=?',(h,))
+                c.execute('INSERT INTO chunk_changes(hash,size) VALUES (?,0)',(h,))
+            for h,n in sorted(new.items()):
+                if old.get(h)==n:continue
+                c.execute('INSERT OR REPLACE INTO chunk_inventory VALUES (?,?)',(h,n))
+                c.execute('INSERT INTO chunk_changes(hash,size) VALUES (?,?)',(h,n))
+        return snapshot
+def page(v,epoch='',after=0):
+    if type(after) is not int or not 0<=after<=2**63-1 or (epoch and not valid_hash(epoch)):raise ValueError('cursor')
+    with v.conn() as c:
+        c.execute('BEGIN IMMEDIATE');init(c)
+        current=c.execute('SELECT epoch FROM chunk_inventory_epoch WHERE slot=1').fetchone()[0]
+        tip=c.execute('SELECT coalesce(max(seq),0) FROM chunk_changes').fetchone()[0]
+        if epoch!=current or after>tip:after=0
+        rows=[list(r) for r in c.execute('SELECT seq,hash,size FROM chunk_changes WHERE seq>? ORDER BY seq LIMIT ?',(after,MAX_ROWS))]
+        return dict(epoch=current,after=after,tip=tip,rows=rows,more=bool(rows and rows[-1][0]<tip))
+def validate(p,epoch,after):
+    if not isinstance(p,dict) or set(p)!={'epoch','after','tip','rows','more'} or not valid_hash(p['epoch']):raise ValueError('page')
+    if type(p['after']) is not int or type(p['tip']) is not int or not 0<=p['after']<=p['tip']<=2**63-1:raise ValueError('bounds')
+    if p['after']!=(after if epoch==p['epoch'] and after<=p['tip'] else 0):raise ValueError('cursor')
+    if not isinstance(p['rows'],list) or len(p['rows'])>MAX_ROWS or type(p['more']) is not bool:raise ValueError('rows')
+    last=p['after']
+    for row in p['rows']:
+        if not isinstance(row,list) or len(row)!=3:raise ValueError('row')
+        seq,h,n=row
+        if type(seq) is not int or seq!=last+1 or seq>p['tip'] or not valid_hash(h) or type(n) is not int or not 0<=n<=CHUNK:raise ValueError('change')
+        last=seq
+    if p['more']!=(last<p['tip']) or (p['more'] and not p['rows']):raise ValueError('continuation')
+    return last
