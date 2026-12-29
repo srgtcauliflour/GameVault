@@ -13,7 +13,7 @@ def validate_inventory(n):
 
 def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False):
     local=inventory(v);nodes={local['id']:local};sources={};pending={};errors=[]
-    known={r['id'] for r in v.records()};reachable=[];fingerprints=set()
+    reachable=[];fingerprints=set()
     for url in peers:
         try:
             if pins is not None:
@@ -27,7 +27,9 @@ def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False):
             if n['id'] in nodes or (pins is not None and fp in fingerprints):
                 reachable.append(url);continue
             from ledger_sync import pull
-            pull(v,url,fp if pins is not None else url,fetch,pin=fp if pins is not None else None)
+            try:
+                pull(v,url,fp if pins is not None else url,fetch,pin=fp if pins is not None else None)
+            except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:errors.append('ledger pull: '+str(e))
             nodes[n['id']]=n;sources[n['id']]=url;reachable.append(url)
             if pins is not None:fingerprints.add(fp)
             try:
@@ -36,16 +38,6 @@ def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False):
             except (OSError,ValueError,TypeError,KeyError) as e:errors.append('reconciliation: '+str(e))
 
         except (OSError,ValueError,TypeError,KeyError) as e:errors.append(str(e))
-    while pending:
-        progress=False
-        for h,r in list(pending.items()):
-            try:
-                if not isinstance(r.get('parents'),list):raise ValueError('parents')
-                if not all(p in known for p in r['parents']):continue
-                v.accept(r);known.add(h)
-            except (ValueError,TypeError,KeyError,AttributeError) as e:errors.append(str(e))
-            del pending[h];progress=True
-        if not progress:break
     from repair import repair_corrupt
     from transfer_client import SegmentPool
     pool=SegmentPool(v,pins) if authenticated else None
