@@ -30,6 +30,10 @@ def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False):
             pull(v,url,fp if pins is not None else url,fetch,pin=fp if pins is not None else None)
             nodes[n['id']]=n;sources[n['id']]=url;reachable.append(url)
             if pins is not None:fingerprints.add(fp)
+            try:
+                from reconcile_scheduler import tick
+                tick(v,url,fetch,pin=fp if pins is not None else None)
+            except (OSError,ValueError,TypeError,KeyError) as e:errors.append('reconciliation: '+str(e))
 
         except (OSError,ValueError,TypeError,KeyError) as e:errors.append(str(e))
     while pending:
