@@ -1,5 +1,5 @@
 """Rebuildable local index, maintained transactionally with immutable records."""
-import json
+import json,sqlite3
 from catalogue import normal
 from vault import digest
 def init(c):
@@ -11,6 +11,19 @@ def init(c):
     c.execute("CREATE TRIGGER IF NOT EXISTS catalogue_stats_insert AFTER INSERT ON catalogue_idx BEGIN DELETE FROM catalogue_stats_cache; END")
     c.execute("CREATE TRIGGER IF NOT EXISTS catalogue_stats_delete AFTER DELETE ON catalogue_idx BEGIN DELETE FROM catalogue_stats_cache; DELETE FROM catalogue_index_state; END")
     c.execute("CREATE TRIGGER IF NOT EXISTS catalogue_records_insert AFTER INSERT ON records BEGIN DELETE FROM catalogue_index_state; END")
+def fts_ready(c):
+    return bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalogue_fts'").fetchone())
+def prepare_fts(c):
+    if fts_ready(c):return True
+    try:
+        c.execute("CREATE VIRTUAL TABLE catalogue_fts USING fts5(search, content='catalogue_idx', content_rowid='rowid', tokenize='trigram case_sensitive 1')")
+    except sqlite3.OperationalError as e:
+        if any(x in str(e).lower() for x in ('no such module','no such tokenizer','error in tokenizer constructor')):return False
+        raise
+    c.execute("INSERT INTO catalogue_fts(catalogue_fts) VALUES ('rebuild')")
+    c.execute("CREATE TRIGGER catalogue_fts_insert AFTER INSERT ON catalogue_idx BEGIN INSERT INTO catalogue_fts(rowid,search) VALUES(new.rowid,new.search); END")
+    c.execute("CREATE TRIGGER catalogue_fts_delete AFTER DELETE ON catalogue_idx BEGIN INSERT INTO catalogue_fts(catalogue_fts,rowid,search) VALUES('delete',old.rowid,old.search); END")
+    return True
 def insert(c,r):
     g=r['game'];f=r['file'];family=digest([normal(g['platform']),normal(g['title'])])
     release=digest([family,normal(g['region']),normal(g['revision']),f['sha256']])
@@ -37,9 +50,11 @@ def search(v,q='',platform='',region='',revision='',sort='title',page=1,limit=24
     with v.conn() as c:
         ready=c.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('catalogue_index_state','catalogue_stats_cache')").fetchone()[0]==2
         if ready:ready=bool(c.execute('SELECT 1 FROM catalogue_index_state WHERE slot=1').fetchone() and c.execute('SELECT 1 FROM catalogue_stats_cache WHERE slot=1').fetchone())
+    if ready and len(normal(q))>=3:
+        with v.conn() as c:ready=fts_ready(c)
     if not ready:
       with v.conn() as c:
-        c.execute('BEGIN IMMEDIATE');sync(c)
+        c.execute('BEGIN IMMEDIATE');sync(c);prepare_fts(c)
         cached=c.execute('SELECT body FROM catalogue_stats_cache WHERE slot=1').fetchone()
         if not cached:
             nf,nc=c.execute('SELECT count(DISTINCT family),count(DISTINCT sha) FROM catalogue_idx').fetchone()
@@ -47,6 +62,11 @@ def search(v,q='',platform='',region='',revision='',sort='title',page=1,limit=24
             c.execute('INSERT OR REPLACE INTO catalogue_stats_cache VALUES (1,?)',(json.dumps(dict(families=nf,contents=nc,platforms=platforms)),))
     with v.conn() as c:
         c.execute('BEGIN')
+        term=normal(q)
+        if len(term)>=3 and '\x00' not in term and fts_ready(c):
+            # Quoted phrase prevents FTS operators from changing literal search semantics.
+            clause+=' AND rowid IN (SELECT rowid FROM catalogue_fts WHERE catalogue_fts MATCH ?)'
+            args.append('"'+term.replace('"','""')+'"')
         total,matching=c.execute('SELECT count(DISTINCT family),count(DISTINCT release) FROM catalogue_idx WHERE '+clause,args).fetchone()
         pages=max(1,(total+limit-1)//limit);page=min(page,pages)
         order='min(size)' if sort=='size' else 'min(title)'
