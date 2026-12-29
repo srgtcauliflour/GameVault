@@ -15,6 +15,7 @@ def begin(v,peer,record,policy,local_version,peer_version,now=None):
         if not c.execute('SELECT 1 FROM records WHERE id=?',(record,)).fetchone():raise ValueError('unknown record')
         c.execute("UPDATE transfer_sessions SET status='suspended' WHERE status='active' AND started<?",(now-8*86400,))
         c.execute("DELETE FROM transfer_sessions WHERE status!='active' AND started<?",(now-30*86400,))
+        if c.execute("SELECT COUNT(*) FROM transfer_sessions WHERE status='active' AND peer=?",(peer,)).fetchone()[0]>=32:raise ValueError('peer session capacity')
         if c.execute("SELECT COUNT(*) FROM transfer_sessions WHERE status='active'").fetchone()[0]>=128:raise ValueError('session capacity')
         c.execute('INSERT INTO transfer_sessions VALUES (?,?,?,?,?)',(token,peer,record,now,'active'))
     return token
@@ -24,6 +25,8 @@ def authorize(v,token,peer,record,policy,local_version,peer_version,now=None):
         init(c);c.execute('BEGIN IMMEDIATE')
         row=c.execute('SELECT peer,record,started,status FROM transfer_sessions WHERE token=?',(token,)).fetchone()
         if row is None or row[:2]!=(peer,record) or row[3]!='active':return False
+        if now-row[2]>8*86400:
+            c.execute("UPDATE transfer_sessions SET status='suspended' WHERE token=?",(token,));return False
         allowed=all(state(policy,x,now,row[2]) in ('current','grace','draining') for x in (local_version,peer_version))
         if not allowed:c.execute("UPDATE transfer_sessions SET status='suspended' WHERE token=?",(token,))
     return allowed
