@@ -5,10 +5,13 @@ import time
 from vault import valid_hash,CHUNK
 SCRUB_AGE=86400
 SCRUB_BUDGET=256
+MAX_SCRUB_BUDGET=4096
+def adaptive_budget(total,due):
+    return min(due,MAX_SCRUB_BUDGET,max(SCRUB_BUDGET,(total+2879)//2880,(due+119)//120))
 def stamp(s):
     return (s.st_size,s.st_mtime_ns,s.st_ctime_ns,s.st_ino,s.st_dev)
-def scan(v,now=None,budget=SCRUB_BUDGET):
-    if type(budget) is not int or budget<0:raise ValueError('budget')
+def scan(v,now=None,budget=None):
+    if budget is not None and (type(budget) is not int or budget<0):raise ValueError('budget')
     now=int(time.time()) if now is None else now
     with v.conn() as c:
         c.execute('CREATE TABLE IF NOT EXISTS storage_audit(hash TEXT PRIMARY KEY,size INTEGER,mtime INTEGER,ctime INTEGER,inode TEXT,device TEXT,verified INTEGER)')
@@ -36,6 +39,7 @@ def scan(v,now=None,budget=SCRUB_BUDGET):
             held[h]=s.st_size
             if prev[5]>now or now-prev[5]>=SCRUB_AGE:due.append((prev[5],h,p,s))
         else:verify(p,s)
+    if budget is None:budget=adaptive_budget(len(held),len(due))
     for _,h,p,s in sorted(due,key=lambda x:(x[0],x[1]))[:budget]:verify(p,s)
     remove.update(old.keys()-seen)
     with v.conn() as c:
