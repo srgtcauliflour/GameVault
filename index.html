@@ -1,6 +1,44 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GameVault | Preservation catalogue</title><style>
 *{box-sizing:border-box}body{margin:0;background:#0c111b;color:#e8edf5;font:15px system-ui}header,main{max-width:1120px;margin:auto;padding:24px}header{border-bottom:1px solid #293344}h1{font-size:clamp(32px,6vw,56px);margin:12px 0}p{color:#a9b8ca}small{color:#a9b8ca;overflow-wrap:anywhere}.eyebrow{color:#6de2bc;letter-spacing:.15em;font-size:12px}.stats,.filters,.games{display:grid;gap:14px}.stats{grid-template-columns:repeat(3,1fr)}.filters{grid-template-columns:2fr 1fr 1fr;margin:24px 0}.games{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}article,.stat{background:#151e2d;border:1px solid #293344;border-radius:14px;padding:18px}.stat strong{display:block;font-size:26px}input,select,button,a.download{font:inherit;padding:12px;border:1px solid #34445a;border-radius:8px;background:#111a28;color:#e8edf5}a.download{display:block;text-decoration:none;background:#6de2bc;color:#08251c;font-weight:700;text-align:center;margin-top:16px}h2{font-size:19px;margin:10px 0}.platform{color:#6de2bc;font-size:12px;text-transform:uppercase}@media(max-width:600px){.filters{grid-template-columns:1fr}.stats{gap:6px}.stat{padding:10px}.stat strong{font-size:20px}}
-</style><header><div class="eyebrow">GAMEVAULT / OPEN PRESERVATION</div><h1>Games deserve to survive.</h1><p>Explore the distributed preservation ledger. Downloads are reconstructed and verified by your connected node.</p></header><main><section class="stats"><div class="stat"><small>Ledger records</small><strong id="count">—</strong></div><div class="stat"><small>Unique files</small><strong id="unique">—</strong></div><div class="stat"><small>Platforms</small><strong id="platforms">—</strong></div></section><section class="filters"><input id="q" aria-label="Search games" placeholder="Search games, regions or revisions"><select id="platform" aria-label="Platform"><option value="">All platforms</option></select><select id="sort" aria-label="Sort"><option value="title">Title A–Z</option><option value="size">File size</option></select></section><p id="status" role="status">Loading ledger…</p><section class="games" id="games"></section></main><script>
-const $=id=>document.getElementById(id);let records=[],health={};function el(tag,text,cls){let e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}function render(){let list=records.filter(r=>(!$('platform').value||r.game.platform===$('platform').value)&&Object.values(r.game).join(' ').toLowerCase().includes($('q').value.toLowerCase()));list.sort((a,b)=>$('sort').value==='size'?a.file.size-b.file.size:a.game.title.localeCompare(b.game.title));$('status').textContent=list.length+' matching records · availability is checked at download time';$('games').replaceChildren();for(const r of list){let a=el('article','');a.append(el('div',r.game.platform,'platform'),el('h2',r.game.title),el('p',[r.game.region,r.game.revision,(r.file.size/1048576).toFixed(2)+' MiB'].join(' · ')),el('small','Rights declaration: '+r.rights),el('p',r.file.sha256.slice(0,16)+'…'));let h=health[r.id];if(h)a.append(el('p',h.unavailable?'No advertised copy for '+h.unavailable+' segments':h.unchecked?'Advertised copies; '+h.unchecked+' segments not checked':'All segments checked in latest audit'));let b=el('a','Download verified file','download');b.href='/download/'+encodeURIComponent(r.id);a.append(b);$('games').append(a)}}for(const id of ['q','platform','sort'])$(id).addEventListener('input',render);fetch('/api/records').then(r=>{if(!r.ok)throw Error('Ledger unavailable');return r.json()}).then(r=>{records=r;let platforms=[...new Set(r.map(x=>x.game.platform))].sort();$('count').textContent=r.length;$('unique').textContent=new Set(r.map(x=>x.file.sha256)).size;$('platforms').textContent=platforms.length;for(const p of platforms){let o=el('option',p);o.value=p;$('platform').append(o)}render()}).catch(e=>$('status').textContent=e.message);
-async function refreshHealth(){try{let r=await fetch('/api/health');if(!r.ok)return;let s=await r.json();health=s.status==='ok'?Object.fromEntries(s.games.map(g=>[g.id,g])):{};render()}catch(e){health={}}}refreshHealth();setInterval(refreshHealth,30000);
+ .toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.toolbar button:disabled{opacity:.4}.release{border-top:1px solid #34445a;padding:12px 0}.release summary{cursor:pointer}.release a{color:#6de2bc}.muted{color:#a9b8ca}.games article{min-width:0}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #6de2bc;outline-offset:3px}
+</style><header><div class="eyebrow">GAMEVAULT / OPEN PRESERVATION</div><h1>Games deserve to survive.</h1><p>Explore the distributed preservation ledger. Downloads are reconstructed and verified by your connected node.</p></header><main><section class="stats"><div class="stat"><small>Game families</small><strong id="count">—</strong></div><div class="stat"><small>Unique files</small><strong id="unique">—</strong></div><div class="stat"><small>Platforms</small><strong id="platforms">—</strong></div></section><section class="filters"><input id="q" aria-label="Search games" placeholder="Search games, regions or revisions"><select id="platform" aria-label="Platform"><option value="">All platforms</option></select><select id="sort" aria-label="Sort"><option value="title">Title A–Z</option><option value="size">File size</option></select></section><p id="status" role="status">Loading ledger…</p><section class="games" id="games"></section><nav class="toolbar" aria-label="Catalogue pages"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></nav></main><script>
+const $=id=>document.getElementById(id);
+let catalogue=null,health={},page=0;const PAGE=24;
+function el(tag,text='',cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function bytes(n){const units=['B','KiB','MiB','GiB','TiB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(i?2:0)+' '+units[i]}
+function render(){
+ if(!catalogue)return;
+ const {families,releases,contents}=catalogue;
+ const q=$('q').value.trim().toLowerCase();
+ const list=Object.values(families).map(f=>({f,rs:f.release_ids.map(id=>releases[id]).filter(r=>r&&Object.values(r.game).join(' ').toLowerCase().includes(q))})).filter(x=>x.rs.length&&(!$('platform').value||x.f.platform===$('platform').value));
+ const size=x=>Math.min(...x.rs.map(r=>contents[r.sha256].size));
+ list.sort((a,b)=>$('sort').value==='size'?size(a)-size(b):a.f.title.localeCompare(b.f.title));
+ const pages=Math.max(1,Math.ceil(list.length/PAGE));page=Math.min(page,pages-1);
+ $('status').textContent=list.length+' matching game families · '+list.reduce((n,x)=>n+x.rs.length,0)+' releases';
+ $('page').textContent='Page '+(page+1)+' of '+pages;$('prev').disabled=page===0;$('next').disabled=page+1>=pages;
+ $('games').replaceChildren();
+ for(const {f,rs} of list.slice(page*PAGE,(page+1)*PAGE)){
+  const a=el('article');a.append(el('div',f.platform,'platform'),el('h2',f.title),el('p',rs.length+' matching releases · '+new Set(rs.map(r=>r.sha256)).size+' unique files'));
+  for(const r of rs){
+   const c=contents[r.sha256],d=el('details','','release');
+   d.append(el('summary',[r.game.region,r.game.revision,bytes(c.size)].join(' · ')),el('p','Authenticity: '+r.verification),el('small','SHA-256: '+r.sha256),el('p','Declared rights: '+r.rights_claims.join(', ')));
+   if(c.manifest_conflict)d.append(el('p','Conflicting storage manifests — inspect before download'));
+   for(const id of r.record_ids){
+    const h=health[id];if(h)d.append(el('p',h.unavailable?'Unavailable advertised segments: '+h.unavailable:h.unchecked?'Unchecked segments: '+h.unchecked:'All segments checked in latest audit'));
+    const b=el('a','Download verified file','download');b.href='/download/'+encodeURIComponent(id);d.append(b);
+   }
+   a.append(d);
+  }
+  $('games').append(a);
+ }
+}
+for(const id of ['q','platform','sort'])$(id).addEventListener('input',()=>{page=0;render()});
+$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
+fetch('/api/catalogue').then(r=>{if(!r.ok)throw Error('Catalogue unavailable');return r.json()}).then(c=>{
+ catalogue=c;const fs=Object.values(c.families);$('count').textContent=fs.length;$('unique').textContent=Object.keys(c.contents).length;
+ const ps=[...new Set(fs.map(f=>f.platform))].sort();$('platforms').textContent=ps.length;
+ for(const p of ps){const o=el('option',p);o.value=p;$('platform').append(o)}render();
+}).catch(e=>$('status').textContent=e.message);
+async function refreshHealth(){try{const r=await fetch('/api/health');if(!r.ok)throw Error();const s=await r.json();health=s.status==='ok'?Object.fromEntries(s.games.map(g=>[g.id,g])):{};}catch(e){health={}}}
+refreshHealth();setInterval(refreshHealth,30000);
 </script></html>
