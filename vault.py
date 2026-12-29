@@ -56,9 +56,12 @@ class Vault:
   with self.conn() as c:
    for parent in p:
     if not c.execute('SELECT 1 FROM records WHERE id=?',(parent,)).fetchone():raise ValueError('missing parent')
-   c.execute('INSERT OR IGNORE INTO records VALUES (?,?)',(r['id'],canonical(r).decode()))
    from catalogue_index import init,insert
-   init(c);insert(c,r)
+   init(c)
+   ready=c.execute('SELECT ready FROM catalogue_index_state WHERE slot=1').fetchone()
+   c.execute('INSERT OR IGNORE INTO records VALUES (?,?)',(r['id'],canonical(r).decode()))
+   insert(c,r)
+   if ready:c.execute('INSERT OR REPLACE INTO catalogue_index_state VALUES (1,1)')
  def heads(self):
   rs=self.records();return sorted({r['id'] for r in rs}-{p for r in rs for p in r['parents']})
  def add(self,path,game,rights,content_defined=True):
