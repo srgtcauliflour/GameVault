@@ -8,12 +8,12 @@ def init(c):
     c.execute('CREATE TABLE IF NOT EXISTS chunk_changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,hash TEXT NOT NULL,size INTEGER NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS chunk_inventory_epoch(slot INTEGER PRIMARY KEY,epoch TEXT NOT NULL)')
     c.execute('INSERT OR IGNORE INTO chunk_inventory_epoch VALUES (1,?)',(secrets.token_hex(32),))
-def refresh(v):
+def refresh(v,budget=None):
     from locking import storage_lock
     from placement import identity
     from storage_audit import scan
     with storage_lock(v.root/'storage.lock'):
-        held,used=scan(v)
+        held,used=scan(v,budget=budget)
         snapshot=dict(id=identity(v),free=max(0,v.quota-used),held=held)
         with v.conn() as c:
             c.execute('BEGIN IMMEDIATE');init(c)
