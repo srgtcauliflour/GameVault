@@ -40,3 +40,23 @@ def check(proof,nonce,expected_key):
     try:Ed25519PublicKey.from_public_bytes(pub).verify(bytes.fromhex(proof['signature']),DOMAIN+canonical(b))
     except InvalidSignature as e:raise ValueError('version signature') from e
     return b
+
+def observe(v,peers,pins,trusted_keys):
+    from auth import challenge
+    from peer import fetch
+    from version_policy import state
+    import time
+    results={}
+    for url in sorted(set(peers))[:32]:
+        try:
+            nonce=challenge()
+            b=check(json.loads(fetch(url,'/api/version?nonce='+nonce,65536)),nonce,pins[url])
+            results[url]=dict(version=b['version'])
+            if b['policy'] is not None:remember(v,b['policy'],trusted_keys)
+        except (OSError,ValueError,TypeError,KeyError,UnicodeError):results[url]={'status':'unavailable-or-invalid'}
+    policy=stored(v)
+    if policy is not None:
+        body=verify(policy,trusted_keys)
+        for item in results.values():
+            if 'version' in item:item['status']=state(body,item['version'],int(time.time()))
+    return results
