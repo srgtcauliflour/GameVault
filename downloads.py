@@ -34,7 +34,11 @@ def reconstruct(v,record,pins=None,mirrors=None):
                 for u,path in candidates:
                     try:
                         raw=fetch(u,path,CHUNK)
-                        if len(raw)==size and H(raw)==h:b=raw;break
+                        if len(raw)==size and H(raw)==h:
+                            b=raw
+                            try:v.put(h,b)
+                            except (OSError,ValueError):pass # quota or disk failure: still permit reconstruction
+                            break
                     except (OSError,ValueError):continue
                 if b is None:raise ValueError('unavailable segment '+h)
             out.write(b);sha.update(b);total+=len(b)
