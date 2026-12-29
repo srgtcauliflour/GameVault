@@ -37,9 +37,10 @@ class TransferClient:
 
 class SegmentPool:
     """Reuse record-scoped sessions within one replication or audit cycle."""
-    def __init__(self,v,pins):
-        from contextlib import ExitStack
-        self.v=v;self.pins=pins;self.stack=ExitStack();self.clients={};self.records={}
+    def __init__(self,v,pins,max_sessions=16):
+        from collections import OrderedDict
+        if type(max_sessions) is not int or not 1<=max_sessions<=64:raise ValueError('session pool capacity')
+        self.v=v;self.pins=pins;self.max_sessions=max_sessions;self.clients=OrderedDict();self.records={}
         from manifests import segments
         for r in v.records():
             for h,size in segments(r):self.records.setdefault(h,[]).append((r['id'],size))
@@ -48,8 +49,17 @@ class SegmentPool:
             if n!=size:continue
             try:
                 k=(url,rid)
-                if k not in self.clients:self.clients[k]=self.stack.enter_context(TransferClient(self.v,url,self.pins[url],rid))
+                if k not in self.clients:
+                    if len(self.clients)>=self.max_sessions:
+                        _,old=self.clients.popitem(last=False);old.__exit__(None,None,None)
+                    self.clients[k]=TransferClient(self.v,url,self.pins[url],rid).__enter__()
+                self.clients.move_to_end(k)
                 return self.clients[k].chunk(h,size)
-            except (OSError,ValueError,TypeError,KeyError):continue
+            except (OSError,ValueError,TypeError,KeyError):
+                old=self.clients.pop((url,rid),None)
+                if old:old.__exit__(None,None,None)
+                continue
         raise ValueError('no authorized segment source')
-    def close(self):self.stack.close()
+    def close(self):
+        while self.clients:
+            _,client=self.clients.popitem();client.__exit__(None,None,None)
