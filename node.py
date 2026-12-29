@@ -19,6 +19,7 @@ def main():
     p.add_argument('--mirror-budget',type=int,default=32)
     p.add_argument('--advertise',help='Public HTTPS origin to sign and advertise')
     p.add_argument('--peer-exchange',action='store_true')
+    p.add_argument('--claim-budget',type=int,default=4,help='Community claim pages per cycle; zero disables')
     p.add_argument('--follow-trusted-endpoints',action='store_true',help='Opt in to signed endpoint changes for already pinned identities')
     p.add_argument('--max-download',type=int,default=2*1024**3,help='Maximum file bytes')
     p.add_argument('--download-budget',type=int,default=4*1024**3,help='Total reserved temporary download bytes')
@@ -41,6 +42,9 @@ def main():
     if not 0<=a.mirror_budget<=4096:p.error('invalid mirror budget')
     if (a.advertise or a.peer_exchange or a.follow_trusted_endpoints) and not a.secure:p.error('peer exchange requires secure mode')
     if min(a.max_download,a.download_budget,a.download_concurrency,a.health_interval)<=0 or not 0<=a.health_budget<=4096:p.error('invalid download or health settings')
+    if not 0<=a.claim_budget<=32:p.error('invalid claim budget')
+    from claim_sync import ClaimSync
+    claim_sync=ClaimSync()
     v=Vault(a.root,a.quota)
     health_state={};next_health=0
     import time
@@ -70,6 +74,7 @@ def main():
                 attempted=retries.ready(peers)
                 result=cycle(v,attempted,a.replicas,pins=pins,populate=a.populate)
                 retries.update(attempted,result['reachable'])
+                result['community_claims']=claim_sync.cycle(v,result['reachable'],a.claim_budget)
                 result['deferred_peers']=len(peers)-len(attempted)
                 if mirrors:
                     from mirror import recover
