@@ -192,3 +192,6 @@ Added catalogue_index.py SQLite projection with family/release/content identifie
 
 ## v0.29f.4 initial benchmark observations
 Executed a local synthetic reproduction of current SQLite schema and SQL query workload (not full application, no real game bytes). Four releases per family, 20 platforms, median of three queries. 10k/100k records respectively: build 0.714/7.535s, browse 0.062/0.807s, platform 0.025/0.438s, exact substring 0.029/0.539s, rebuild 0.538/6.485s, DB 19,841,024/198,656,000 bytes, peak RSS 100112/103180 KiB. 500k attempt timed out twice in execution environment; 1m not run. No extrapolated results claimed. Optimize repeated full-index aggregate counts, missing-row scan and substring lookup before rerunning. Benchmark is SQL workload reproduction, not full application certification.
+
+## v0.29f.5 catalogue optimisation pass
+Added persistent readiness marker, trigger-invalidated global statistics cache, transactional preservation of readiness on normal ledger acceptance, and read-only warm search path. Empty text filters skip substring predicate. Remaining: filtered distinct counts and grouping scans, FTS/trigram, cursor pagination, WAL evaluation, cache invalidation on unsupported direct SQL edits, and concurrency testing. No post-change benchmark executed; no speedup claimed. CI unverified. Automatic updater paused.
