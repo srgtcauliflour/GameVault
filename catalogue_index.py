@@ -33,8 +33,16 @@ def search(v,q='',platform='',region='',revision='',sort='title',page=1,limit=24
     for k,x in [('platform',platform),('region',region),('revision',revision)]:
         if x:where.append(k+'=?');args.append(normal(x))
     clause=' AND '.join(where)
+    # Prepare once under a write transaction; warm queries use read snapshots.
     with v.conn() as c:
         c.execute('BEGIN IMMEDIATE');sync(c)
+        cached=c.execute('SELECT body FROM catalogue_stats_cache WHERE slot=1').fetchone()
+        if not cached:
+            nf,nc=c.execute('SELECT count(DISTINCT family),count(DISTINCT sha) FROM catalogue_idx').fetchone()
+            platforms=sorted({json.loads(x[0])['platform'] for x in c.execute('SELECT game FROM catalogue_idx GROUP BY platform')})
+            c.execute('INSERT OR REPLACE INTO catalogue_stats_cache VALUES (1,?)',(json.dumps(dict(families=nf,contents=nc,platforms=platforms)),))
+    with v.conn() as c:
+        c.execute('BEGIN')
         total,matching=c.execute('SELECT count(DISTINCT family),count(DISTINCT release) FROM catalogue_idx WHERE '+clause,args).fetchone()
         pages=max(1,(total+limit-1)//limit);page=min(page,pages)
         order='min(size)' if sort=='size' else 'min(title)'
@@ -56,5 +64,5 @@ def search(v,q='',platform='',region='',revision='',sort='title',page=1,limit=24
             nf,nc=c.execute('SELECT count(DISTINCT family),count(DISTINCT sha) FROM catalogue_idx').fetchone()
             platforms=sorted({json.loads(x[0])['platform'] for x in c.execute('SELECT game FROM catalogue_idx GROUP BY platform')})
             stats=dict(families=nf,contents=nc,platforms=platforms)
-            c.execute('INSERT OR REPLACE INTO catalogue_stats_cache VALUES (1,?)',(json.dumps(stats),))
+            # Concurrent ledger acceptance may invalidate the cache; compute for this snapshot only.
         return dict(families=families,releases=releases,contents=contents,page=page,pages=pages,total=total,matching_releases=matching,stats=stats)
