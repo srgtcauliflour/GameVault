@@ -147,7 +147,7 @@ class Vault:
    except (OSError,ValueError):missing.append(h)
   return missing
 
-def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_budget=4*1024**3,concurrency=2,health_state=None,contribution_gate=False,release_keys=None):
+def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_budget=4*1024**3,concurrency=2,health_state=None,contribution_gate=False,release_keys=None,enforce_version=False):
  import shutil,threading,tempfile
  from limits import DownloadBudget
  budget=DownloadBudget(max_download,download_budget,concurrency)
@@ -218,7 +218,9 @@ def server(v,host,port,pins=None,mirrors=None,max_download=2*1024**3,download_bu
      cat['community_claims']=project_claims(v,records)
      b=canonical(cat);typ='application/json'
     elif path=='/api/records':b=canonical(v.records());typ='application/json'
-    elif path.startswith('/chunks/'):b=v.get(path.split('/')[-1]);typ='application/octet-stream'
+    elif path.startswith('/chunks/'):
+     if enforce_version:self.send_error(403,'Authenticated transfer required');return
+     b=v.get(path.split('/')[-1]);typ='application/octet-stream'
     else:self.send_error(404);return
     self.send_response(200);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
    except (OSError,ValueError):self.send_error(404)
