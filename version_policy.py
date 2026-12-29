@@ -11,7 +11,7 @@ def verify(envelope,trusted_keys,threshold=2):
     if not isinstance(envelope,dict) or set(envelope)!={'body','signatures'}:raise ValueError('envelope')
     b=envelope['body']
     if not isinstance(b,dict) or set(b)!={'epoch','version','published','deadline','drain_until'}:raise ValueError('policy fields')
-    if not isinstance(b['version'],str) or not re.fullmatch(r'[0-9]+(?:\.[0-9]+){2}(?:[a-z0-9.]+)?',b['version']):raise ValueError('version')
+    if not isinstance(b['version'],str) or not re.fullmatch(r'[0-9]+\.[0-9]+[a-z]?\.[0-9]+(?:[a-z0-9.]+)?',b['version']):raise ValueError('version')
     if any(type(b[k]) is not int or b[k]<0 for k in ('epoch','published','deadline','drain_until')) or not b['published']<=b['deadline']<=b['drain_until']<=b['deadline']+DRAIN:raise ValueError('policy times')
     sigs=envelope['signatures']
     if not isinstance(sigs,dict) or len(sigs)>32:raise ValueError('signatures')
