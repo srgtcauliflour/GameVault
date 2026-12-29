@@ -10,9 +10,11 @@ def init(c):
     c.execute('INSERT OR IGNORE INTO chunk_inventory_epoch VALUES (1,?)',(secrets.token_hex(32),))
 def refresh(v):
     from locking import storage_lock
-    from placement import inventory
+    from placement import identity
+    from storage_audit import scan
     with storage_lock(v.root/'storage.lock'):
-        snapshot=inventory(v)
+        held,used=scan(v)
+        snapshot=dict(id=identity(v),free=max(0,v.quota-used),held=held)
         with v.conn() as c:
             c.execute('BEGIN IMMEDIATE');init(c)
             old=dict(c.execute('SELECT hash,size FROM chunk_inventory'))
