@@ -34,8 +34,13 @@ def tick(v,url,fetch,pin=None,now=None):
         prefix=path.split('prefix=',1)[1];nonce=challenge()
         proof=json.loads(fetch(url,'/api/signed-ledger-'+kind+'?prefix='+prefix+'&nonce='+nonce,limit+2048))
         return canonical(verify(proof,kind,prefix,nonce,pin))
-    result=compare(v,url,authenticated,budget=4,frontier=frontier)
-    recovered=recover(v,url,authenticated,result['different'])
+    try:
+        result=compare(v,url,authenticated,budget=4,frontier=frontier)
+        recovered=recover(v,url,authenticated,result['different'])
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+        with v.conn() as c:
+            c.execute('INSERT OR REPLACE INTO reconcile_state VALUES (?,?,?)',(identity,json.dumps(frontier),now+300))
+        raise
     remaining=result['frontier']
     # Retry unresolved dependencies on the next full round rather than blocking other prefixes.
     with v.conn() as c:
