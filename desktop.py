@@ -15,12 +15,14 @@ class Desktop:
         except (OSError,ValueError,TypeError) as e:messagebox.showerror('Settings',str(e));s=defaults()
         self.path.set(s['root']);self.quota.set(str(s['quota']));self.peers.set(s['peers'])
         self.pins=tk.StringVar(value=s['pins']);self.cert=tk.StringVar(value=s['cert']);self.key=tk.StringVar(value=s['key']);self.secure=tk.BooleanVar(value=s['secure']);self.stats=tk.StringVar();self.contribution=tk.StringVar()
+        self.auto_update=tk.BooleanVar(value=s['auto_update'])
         self.running_secure=False
         panel=ttk.Frame(root,padding=16);panel.pack(fill='both',expand=True)
         ttk.Label(panel,text='GAMEVAULT',font=('TkDefaultFont',22,'bold')).pack(anchor='w')
         for label,var in [('Storage directory',self.path),('Storage quota (GiB)',self.quota),('Trusted peer URLs (space separated)',self.peers)]:
             ttk.Label(panel,text=label).pack(anchor='w');ttk.Entry(panel,textvariable=var).pack(fill='x')
         ttk.Checkbutton(panel,text='Secure mode (pinned HTTPS peers)',variable=self.secure).pack(anchor='w')
+        ttk.Checkbutton(panel,text='Automatically install updates when safe (uncheck for manual updates)',variable=self.auto_update).pack(anchor='w')
         for label,var in [('Pins JSON',self.pins),('TLS certificate',self.cert),('TLS private key',self.key)]:
             line=ttk.Frame(panel);line.pack(fill='x');ttk.Label(line,text=label,width=18).pack(side='left')
             ttk.Entry(line,textvariable=var).pack(side='left',fill='x',expand=True)
@@ -38,7 +40,7 @@ class Desktop:
         p=filedialog.askopenfilename()
         if p:var.set(p)
     def settings(self):
-        return dict(root=self.path.get(),quota=int(self.quota.get()),peers=self.peers.get(),pins=self.pins.get(),cert=self.cert.get(),key=self.key.get(),secure=self.secure.get())
+        return dict(root=self.path.get(),quota=int(self.quota.get()),peers=self.peers.get(),pins=self.pins.get(),cert=self.cert.get(),key=self.key.get(),secure=self.secure.get(),auto_update=self.auto_update.get())
     def save_settings(self):
         try:save(self.settings_path,self.settings());self.status.set('Settings saved')
         except (OSError,ValueError) as e:messagebox.showerror('Settings',str(e))
