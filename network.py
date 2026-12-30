@@ -53,11 +53,13 @@ def cycle(v,peers,replicas=10,pins=None,populate=False,authenticated=False,backg
         if pool:pool.close()
 
 def _replicate(v,nodes,sources,reachable,pending,errors,replicas,populate,pool):
-    from repair import repair_corrupt
-    repair=repair_corrupt(v,list(sources.values()),pool=pool)
-    local=inventory(v);nodes[local['id']]=local
-    from repair import manifest_sizes
+    from repair import repair_corrupt,manifest_sizes
+    from chunk_inventory import refresh
     chunks=manifest_sizes(v)
+    local=refresh(v,budget=0);nodes[local['id']]=local
+    repair=repair_corrupt(v,list(sources.values()),pool=pool,held=local['held'],sizes=chunks)
+    if repair['repaired']:
+        local=refresh(v,budget=0);nodes[local['id']]=local
     planned=plan(chunks,list(nodes.values()),replicas)
     fetched=[];failed=[]
     assigned=planned['assignments'][local['id']]
@@ -81,7 +83,7 @@ def _replicate(v,nodes,sources,reachable,pending,errors,replicas,populate,pool):
                 v.put(h,b);fetched.append(h);break
             except (OSError,ValueError) as e:errors.append(str(e))
         else:failed.append(h)
-    nodes[local['id']]=inventory(v)
+    nodes[local['id']]=refresh(v,budget=0)
     actual={h:replicas-sum(n['held'].get(h)==size for n in nodes.values()) for h,size in chunks.items()}
     return dict(reachable=reachable,repaired=repair['repaired'],repair_failed=repair['failed'],fetched=fetched,failed=failed,deficits={h:d for h,d in actual.items() if d>0},unresolved=list(pending),errors=errors)
 
