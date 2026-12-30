@@ -12,6 +12,9 @@ class PackedStore:
             c.execute('CREATE TABLE IF NOT EXISTS packed_segments(hash TEXT PRIMARY KEY,pack INTEGER NOT NULL,offset INTEGER NOT NULL,size INTEGER NOT NULL)')
     def path(self,n):return self.root/('%016x.pack'%n)
     def get(self,h):
+        with storage_lock(self.v.root/'packs.lock'):
+            return self._get_locked(h)
+    def _get_locked(self,h):
         with self.v.conn() as c:row=c.execute('SELECT pack,offset,size FROM packed_segments WHERE hash=?',(h,)).fetchone()
         if row is None:raise FileNotFoundError(h)
         n,offset,size=row
@@ -25,7 +28,7 @@ class PackedStore:
         if not 0<len(b)<=MAX_SEGMENT or hashlib.sha256(b).hexdigest()!=h:raise ValueError('segment')
         with storage_lock(self.v.root/'packs.lock'):
             try:
-                self.get(h);return
+                self._get_locked(h);return
             except (FileNotFoundError,ValueError):pass
             with self.v.conn() as c:
                 c.execute('BEGIN IMMEDIATE')
