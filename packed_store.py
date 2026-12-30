@@ -29,6 +29,8 @@ class PackedStore:
             except (FileNotFoundError,ValueError):pass
             with self.v.conn() as c:
                 c.execute('BEGIN IMMEDIATE')
+                from pack_capacity import admit
+                admit(self,c,len(b))
                 n=c.execute('SELECT coalesce(max(pack),0) FROM packed_segments').fetchone()[0]
                 p=self.path(n)
                 # Never append behind an unindexed tail after an interrupted write.
