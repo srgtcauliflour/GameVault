@@ -27,6 +27,10 @@ def refresh(v,budget=None):
                 c.execute('INSERT OR REPLACE INTO chunk_inventory VALUES (?,?)',(h,n))
                 c.execute('INSERT INTO chunk_changes(hash,size) VALUES (?,?)',(h,n))
             compact(c)
+            from capacity import init as capacity_init
+            capacity_init(c)
+            import time
+            c.execute('INSERT OR REPLACE INTO capacity_state VALUES (1,?,?,0)',(used,int(time.time())))
             c.execute('CREATE TABLE IF NOT EXISTS inventory_freshness(slot INTEGER PRIMARY KEY,scanned INTEGER NOT NULL,oldest INTEGER NOT NULL,verified INTEGER NOT NULL)')
             oldest,count=c.execute('SELECT coalesce(min(verified),0),count(*) FROM storage_audit').fetchone()
             import time
@@ -67,7 +71,7 @@ def compact(c,min_obsolete=COMPACT_MIN_OBSOLETE):
     c.execute('UPDATE chunk_inventory_epoch SET epoch=? WHERE slot=1',(secrets.token_hex(32),))
     return True
 
-def record_put(v,h,p,size):
+def record_put(v,h,p,size,finish_reservation=False):
     """Called under storage lock after verified publication; reconciliation repairs crash gaps."""
     import time
     from storage_audit import stamp
@@ -81,3 +85,7 @@ def record_put(v,h,p,size):
         if old!=(size,):
             c.execute('INSERT OR REPLACE INTO chunk_inventory VALUES (?,?)',(h,size))
             c.execute('INSERT INTO chunk_changes(hash,size) VALUES (?,?)',(h,size))
+
+        if finish_reservation:
+            from capacity import finish
+            finish(c)
