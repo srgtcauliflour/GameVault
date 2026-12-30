@@ -13,7 +13,7 @@ def compact(store,n,stop):
             stats=measure(store,c)
             if stats['physical']+source.stat().st_size>store.v.quota:raise ValueError('compaction headroom')
             target=n+1
-            while store.path(target).exists():target+=1
+            while store.occupied(target):target+=1
             dest=store.path(target)
             rows={}
             with source.open('rb') as f,dest.open('xb') as out:
