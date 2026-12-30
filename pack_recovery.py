@@ -36,7 +36,7 @@ def recover(store,stop,budget=256):
                             status='blocked';result['blocked']+=1;break
                         h=raw.hex()
                         if hashlib.sha256(b).digest()==raw:
-                            try:store.get(h)
+                            try:store._get_locked(h)
                             except (FileNotFoundError,ValueError):
                                 c.execute('INSERT OR REPLACE INTO packed_segments VALUES (?,?,?,?)',(h,n,start+HEADER.size,size))
                                 result['recovered']+=1
