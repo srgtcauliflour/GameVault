@@ -14,7 +14,7 @@ def init(c):
 def fts_ready(c):
     return bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalogue_fts'").fetchone())
 def prepare_fts(c):
-    if fts_ready(c):return True
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalogue_fts'").fetchone():return True
     try:
         c.execute("CREATE VIRTUAL TABLE catalogue_fts USING fts5(search, content='catalogue_idx', content_rowid='rowid', tokenize='trigram case_sensitive 1')")
     except sqlite3.OperationalError as e:
@@ -59,7 +59,7 @@ def search(v,q='',platform='',region='',revision='',sort='title',page=1,limit=24
         cached=c.execute('SELECT body FROM catalogue_stats_cache WHERE slot=1').fetchone()
         if not cached:
             nf,nc=c.execute('SELECT count(DISTINCT family),count(DISTINCT sha) FROM catalogue_idx').fetchone()
-            platforms=sorted({json.loads(x[0])['platform'] for x in c.execute('SELECT game FROM catalogue_idx GROUP BY platform')})
+            platforms=sorted({json.loads(x[0])['platform'] for x in c.execute('SELECT DISTINCT game FROM catalogue_idx')})
             c.execute('INSERT OR REPLACE INTO catalogue_stats_cache VALUES (1,?)',(json.dumps(dict(families=nf,contents=nc,platforms=platforms)),))
     with v.conn() as c:
         c.execute('BEGIN')
@@ -74,8 +74,9 @@ def search(v,q='',platform='',region='',revision='',sort='title',page=1,limit=24
         ids=[x[0] for x in c.execute('SELECT family FROM catalogue_idx WHERE '+clause+' GROUP BY family ORDER BY '+order+',family LIMIT ? OFFSET ?',args+[limit,(page-1)*limit])]
         families={};releases={};contents={}
         for fid in ids:
+            display=json.loads(c.execute('SELECT game FROM catalogue_idx WHERE family=? ORDER BY id LIMIT 1',(fid,)).fetchone()[0])
             for rid,rel,sha,size,game,rights in c.execute('SELECT id,release,sha,size,game,rights FROM catalogue_idx WHERE family=? AND '+clause+' ORDER BY id',[fid]+args):
-                g=json.loads(game);f=families.setdefault(fid,dict(id=fid,title=g['title'],platform=g['platform'],release_ids=[]))
+                g=json.loads(game);f=families.setdefault(fid,dict(id=fid,title=display['title'],platform=display['platform'],release_ids=[]))
                 if rel not in f['release_ids']:f['release_ids'].append(rel)
                 r=releases.setdefault(rel,dict(id=rel,family_id=fid,game=g,sha256=sha,record_ids=[],rights_claims=[],verification='unverified'))
                 r['record_ids'].append(rid)
