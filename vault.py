@@ -10,7 +10,8 @@ def digest(x):return H(canonical(x))
 def valid_hash(x):return isinstance(x,str) and len(x)==64 and all(c in '0123456789abcdef' for c in x)
 class Vault:
  def __init__(self,root,quota=10*1024**3):
-  self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True);self.chunks=self.root/'chunks';self.chunks.mkdir(exist_ok=True);self.quota=quota;self.db=self.root/'ledger.sqlite'
+  from chunk_store import ChunkStore
+  self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True);self.chunks=ChunkStore(self.root/'chunks');self.quota=quota;self.db=self.root/'ledger.sqlite'
   with self.conn() as c:c.execute('CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, body TEXT NOT NULL)')
  @contextmanager
  def conn(self):
@@ -33,9 +34,10 @@ class Vault:
   import tempfile
   from capacity import reserve
   reserve(self,p.stat().st_size if p.exists() else 0,len(b))
+  p.parent.mkdir(parents=True,exist_ok=True)
   tmp=None
   try:
-   with tempfile.NamedTemporaryFile(dir=self.chunks,delete=False) as f:
+   with tempfile.NamedTemporaryFile(dir=p.parent,delete=False) as f:
     tmp=f.name;f.write(b);f.flush();os.fsync(f.fileno())
    os.replace(tmp,p)
    record_put(self,h,p,len(b),finish_reservation=True)
