@@ -5,7 +5,7 @@ from locking import storage_lock
 def measure(store,c):
     physical=0;files=0
     for p in store.root.iterdir():
-        if re.fullmatch(r'[0-9a-f]{16}\.pack',p.name):
+        if re.fullmatch(r'[0-9a-f]{16}\.(pack|retired)',p.name):
             physical+=p.stat().st_size;files+=1
     count,logical=c.execute('SELECT count(*),coalesce(sum(size),0) FROM packed_segments').fetchone()
     framed=logical+count*HEADER.size
