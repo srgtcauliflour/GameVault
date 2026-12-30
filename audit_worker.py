@@ -13,6 +13,8 @@ class AuditWorker:
         while not self.stop.wait(self.interval):
             try:
                 scrub(self.v,self.stop,budget=self.budget)
+                from partition_reconcile import step
+                step(self.v,self.stop)
                 self.error=None
             except Exception as e:
                 self.error=str(e)
