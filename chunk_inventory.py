@@ -66,3 +66,18 @@ def compact(c,min_obsolete=COMPACT_MIN_OBSOLETE):
     c.execute('INSERT INTO chunk_changes(hash,size) SELECT hash,size FROM chunk_inventory ORDER BY hash')
     c.execute('UPDATE chunk_inventory_epoch SET epoch=? WHERE slot=1',(secrets.token_hex(32),))
     return True
+
+def record_put(v,h,p,size):
+    """Called under storage lock after verified publication; reconciliation repairs crash gaps."""
+    import time
+    from storage_audit import stamp
+    s=p.stat()
+    if s.st_size!=size:raise ValueError('published size changed')
+    with v.conn() as c:
+        c.execute('BEGIN IMMEDIATE');init(c)
+        c.execute('CREATE TABLE IF NOT EXISTS storage_audit(hash TEXT PRIMARY KEY,size INTEGER,mtime INTEGER,ctime INTEGER,inode TEXT,device TEXT,verified INTEGER)')
+        c.execute('INSERT OR REPLACE INTO storage_audit VALUES (?,?,?,?,?,?,?)',(h,size,s.st_mtime_ns,s.st_ctime_ns,str(s.st_ino),str(s.st_dev),int(time.time())))
+        old=c.execute('SELECT size FROM chunk_inventory WHERE hash=?',(h,)).fetchone()
+        if old!=(size,):
+            c.execute('INSERT OR REPLACE INTO chunk_inventory VALUES (?,?)',(h,size))
+            c.execute('INSERT INTO chunk_changes(hash,size) VALUES (?,?)',(h,size))
