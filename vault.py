@@ -31,14 +31,14 @@ class Vault:
   if p.exists() and H(p.read_bytes())==h:
    record_put(self,h,p,len(b));return
   import tempfile
-  used=sum(f.stat().st_size for f in self.chunks.iterdir() if valid_hash(f.name))
-  if used-(p.stat().st_size if p.exists() else 0)+len(b)>self.quota:raise ValueError('quota exceeded')
+  from capacity import reserve
+  reserve(self,p.stat().st_size if p.exists() else 0,len(b))
   tmp=None
   try:
    with tempfile.NamedTemporaryFile(dir=self.chunks,delete=False) as f:
     tmp=f.name;f.write(b);f.flush();os.fsync(f.fileno())
    os.replace(tmp,p)
-   record_put(self,h,p,len(b))
+   record_put(self,h,p,len(b),finish_reservation=True)
   finally:
    if tmp is not None:Path(tmp).unlink(missing_ok=True)
  def get(self,h):
