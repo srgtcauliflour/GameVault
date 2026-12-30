@@ -1,6 +1,6 @@
 """Lifecycle-managed periodic audit worker."""
 import threading
-from chunk_inventory import refresh
+from storage_audit import scrub
 
 class AuditWorker:
     def __init__(self,v,interval=30,budget=None):
@@ -12,7 +12,7 @@ class AuditWorker:
     def run(self):
         while not self.stop.wait(self.interval):
             try:
-                refresh(self.v,budget=self.budget)
+                scrub(self.v,self.stop,budget=self.budget)
                 self.error=None
             except Exception as e:
                 self.error=str(e)
