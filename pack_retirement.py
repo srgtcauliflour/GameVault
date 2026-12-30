@@ -27,3 +27,23 @@ def retire(store,n,stop):
         os.replace(source,quarantine)
         with store.v.conn() as c:c.execute("UPDATE pack_retirement SET status='quarantined' WHERE pack=?",(n,))
         return quarantine
+
+def reconcile(store,budget=256):
+    """Conservatively roll back interrupted renames; never delete a file."""
+    if type(budget) is not int or not 1<=budget<=4096:raise ValueError('budget')
+    result=dict(restored=0,reset=0,blocked=0)
+    with storage_lock(store.v.root/'packs.lock'):
+        with store.v.conn() as c:
+            c.execute('CREATE TABLE IF NOT EXISTS pack_retirement(pack INTEGER PRIMARY KEY,status TEXT NOT NULL)')
+            rows=c.execute("SELECT pack FROM pack_retirement WHERE status='prepared' ORDER BY pack LIMIT ?",(budget,)).fetchall()
+            for (n,) in rows:
+                source=store.path(n);q=source.with_suffix('.retired')
+                if q.exists() and not source.exists():
+                    os.replace(q,source);result['restored']+=1
+                elif source.exists() and not q.exists():result['reset']+=1
+                else:
+                    result['blocked']+=1
+                    c.execute("UPDATE pack_retirement SET status='blocked' WHERE pack=?",(n,))
+                    continue
+                c.execute("UPDATE pack_retirement SET status='rolled-back' WHERE pack=?",(n,))
+    return result
