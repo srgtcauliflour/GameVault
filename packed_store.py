@@ -11,6 +11,8 @@ class PackedStore:
         with v.conn() as c:
             c.execute('CREATE TABLE IF NOT EXISTS packed_segments(hash TEXT PRIMARY KEY,pack INTEGER NOT NULL,offset INTEGER NOT NULL,size INTEGER NOT NULL)')
     def path(self,n):return self.root/('%016x.pack'%n)
+    def occupied(self,n):
+        return self.path(n).exists() or self.path(n).with_suffix('.retired').exists()
     def get(self,h):
         with storage_lock(self.v.root/'packs.lock'):
             return self._get_locked(h)
@@ -39,9 +41,9 @@ class PackedStore:
                 # Never append behind an unindexed tail after an interrupted write.
                 end=c.execute('SELECT coalesce(max(offset+size),0) FROM packed_segments WHERE pack=?',(n,)).fetchone()[0]
                 actual=p.stat().st_size if p.exists() else 0
-                if actual!=end or actual+HEADER.size+len(b)>self.limit:
+                if p.with_suffix('.retired').exists() or actual!=end or actual+HEADER.size+len(b)>self.limit:
                     n+=1
-                    while self.path(n).exists():n+=1
+                    while self.occupied(n):n+=1
                     p=self.path(n);actual=0
                 with p.open('ab') as f:
                     f.write(HEADER.pack(bytes.fromhex(h),len(b)));f.write(b);f.flush();os.fsync(f.fileno())
