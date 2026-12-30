@@ -89,3 +89,24 @@ def record_put(v,h,p,size,finish_reservation=False):
         if finish_reservation:
             from capacity import finish
             finish(c)
+
+def snapshot(v,max_age=60):
+    """Use write-through index between bounded-age full reconciliations."""
+    import time
+    from placement import identity
+    from locking import storage_lock
+    from capacity import init as capacity_init
+    if type(max_age) is not int or not 0<=max_age<=60:raise ValueError('snapshot age')
+    with storage_lock(v.root/'storage.lock'):
+        with v.conn() as c:
+            c.execute('BEGIN IMMEDIATE');init(c);capacity_init(c)
+            c.execute('CREATE TABLE IF NOT EXISTS inventory_freshness(slot INTEGER PRIMARY KEY,scanned INTEGER NOT NULL,oldest INTEGER NOT NULL,verified INTEGER NOT NULL)')
+            fresh=c.execute('SELECT scanned FROM inventory_freshness WHERE slot=1').fetchone()
+            capacity=c.execute('SELECT used,scanned,dirty FROM capacity_state WHERE slot=1').fetchone()
+            now=int(time.time())
+            if fresh and capacity and not capacity[2] and 0<=now-fresh[0]<max_age and 0<=now-capacity[1]<max_age:
+                held=dict(c.execute('SELECT hash,size FROM chunk_inventory'))
+                used=capacity[0]
+            else:held=None
+    if held is None:return refresh(v,budget=0)
+    return dict(id=identity(v),free=max(0,v.quota-used),held=held)
