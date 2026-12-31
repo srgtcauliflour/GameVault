@@ -19,7 +19,15 @@ class RetirementTests(unittest.TestCase):
             self.assertTrue(p.occupied(0))
             with p.v.conn() as c:c.execute("UPDATE pack_retirement SET status='prepared' WHERE pack=0")
             p=PackedStore(Vault(d))
-            self.assertEqual(reconcile(p)['restored'],1)
+            self.assertEqual(p.recovery['restored'],1)
             self.assertTrue(p.path(0).exists());self.assertFalse(q.exists())
             self.assertEqual(p.get(h),b'abc')
             self.assertEqual(reconcile(p)['restored'],0)
+
+    def test_sequence_survives_restart(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=PackedStore(Vault(d))
+            with p.v.conn() as c:a=p.allocate(c,100)
+            p=PackedStore(Vault(d))
+            with p.v.conn() as c:b=p.allocate(c)
+            self.assertEqual((a,b),(100,101))
