@@ -1,6 +1,6 @@
 """Verified retirement eligibility and reversible quarantine; no destructive deletion."""
 import hashlib,os
-from packed_store import HEADER,MAX_SEGMENT
+from packed_store import HEADER,MAX_SEGMENT,sync_directory
 from locking import storage_lock
 def retire(store,n,stop):
     with storage_lock(store.v.root/'packs.lock'):
@@ -25,6 +25,7 @@ def retire(store,n,stop):
             c.execute('CREATE TABLE IF NOT EXISTS pack_retirement(pack INTEGER PRIMARY KEY,status TEXT NOT NULL)')
             c.execute("INSERT OR REPLACE INTO pack_retirement VALUES (?,'prepared')",(n,))
         os.replace(source,quarantine)
+        sync_directory(store.root)
         with store.v.conn() as c:c.execute("UPDATE pack_retirement SET status='quarantined' WHERE pack=?",(n,))
         return quarantine
 
@@ -39,7 +40,7 @@ def reconcile(store,budget=256):
             for (n,) in rows:
                 source=store.path(n);q=source.with_suffix('.retired')
                 if q.exists() and not source.exists():
-                    os.replace(q,source);result['restored']+=1
+                    os.replace(q,source);sync_directory(store.root);result['restored']+=1
                 elif source.exists() and not q.exists():result['reset']+=1
                 else:
                     result['blocked']+=1
