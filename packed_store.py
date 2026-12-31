@@ -4,12 +4,29 @@ from pathlib import Path
 from locking import storage_lock
 HEADER=struct.Struct('>32sI')
 MAX_SEGMENT=1024**2
+def sync_directory(path):
+    """Flush directory entries on POSIX; Windows lacks portable directory fsync."""
+    if os.name=='nt':return False
+    fd=os.open(path,os.O_RDONLY|getattr(os,'O_DIRECTORY',0))
+    try:os.fsync(fd)
+    finally:os.close(fd)
+    return True
 class PackedStore:
     def __init__(self,v,limit=1024**3):
         if type(limit) is not int or not HEADER.size+MAX_SEGMENT<=limit<=2**40:raise ValueError('pack limit')
         self.v=v;self.limit=limit;self.root=v.root/'packs';self.root.mkdir(exist_ok=True)
         with v.conn() as c:
             c.execute('CREATE TABLE IF NOT EXISTS packed_segments(hash TEXT PRIMARY KEY,pack INTEGER NOT NULL,offset INTEGER NOT NULL,size INTEGER NOT NULL)')
+        from pack_retirement import reconcile
+        self.recovery=reconcile(self)
+    def allocate(self,c,start=0):
+        c.execute('CREATE TABLE IF NOT EXISTS pack_sequence(slot INTEGER PRIMARY KEY,next INTEGER NOT NULL)')
+        row=c.execute('SELECT next FROM pack_sequence WHERE slot=1').fetchone()
+        n=max(start,row[0] if row else 0)
+        while self.occupied(n):n+=1
+        if n>=2**63-1:raise ValueError('pack identifiers exhausted')
+        c.execute('INSERT OR REPLACE INTO pack_sequence VALUES (1,?)',(n+1,))
+        return n
     def path(self,n):return self.root/('%016x.pack'%n)
     def occupied(self,n):
         return self.path(n).exists() or self.path(n).with_suffix('.retired').exists()
@@ -42,9 +59,9 @@ class PackedStore:
                 end=c.execute('SELECT coalesce(max(offset+size),0) FROM packed_segments WHERE pack=?',(n,)).fetchone()[0]
                 actual=p.stat().st_size if p.exists() else 0
                 if p.with_suffix('.retired').exists() or actual!=end or actual+HEADER.size+len(b)>self.limit:
-                    n+=1
-                    while self.occupied(n):n+=1
+                    n=self.allocate(c,n+1)
                     p=self.path(n);actual=0
                 with p.open('ab') as f:
                     f.write(HEADER.pack(bytes.fromhex(h),len(b)));f.write(b);f.flush();os.fsync(f.fileno())
+                sync_directory(self.root)
                 c.execute('INSERT OR REPLACE INTO packed_segments VALUES (?,?,?,?)',(h,n,actual+HEADER.size,len(b)))
