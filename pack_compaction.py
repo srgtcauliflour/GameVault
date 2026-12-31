@@ -1,6 +1,6 @@
 """Conservative copy-forward prototype. Originals are retained."""
 import hashlib,os
-from packed_store import HEADER,MAX_SEGMENT
+from packed_store import HEADER,MAX_SEGMENT,sync_directory
 from locking import storage_lock
 from pack_capacity import measure
 
@@ -12,8 +12,7 @@ def compact(store,n,stop):
             c.execute('BEGIN IMMEDIATE')
             stats=measure(store,c)
             if stats['physical']+source.stat().st_size>store.v.quota:raise ValueError('compaction headroom')
-            target=n+1
-            while store.occupied(target):target+=1
+            target=store.allocate(c,n+1)
             dest=store.path(target)
             rows={}
             with source.open('rb') as f,dest.open('xb') as out:
@@ -33,6 +32,7 @@ def compact(store,n,stop):
                     out.write(header);out.write(b)
                     rows[h]=(h,target,offset,size)
                 out.flush();os.fsync(out.fileno())
+            sync_directory(store.root)
             with dest.open('rb') as f:
                 for h,_,offset,size in rows.values():
                     f.seek(offset-HEADER.size)
