@@ -70,3 +70,32 @@ class ReclamationTests(unittest.TestCase):
                 f.seek(HEADER.size);f.write(b'bad')
             with self.assertRaises(ValueError):purge(p,0,stop,confirm=True)
             self.assertTrue(q.exists())
+
+    def test_unlink_failure_requires_fresh_prepare(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            p=PackedStore(Vault(d));h=H(b'abc');p.put(h,b'abc')
+            stop=threading.Event();compact(p,0,stop);q=retire(p,0,stop)
+            prepare(p,0,stop)
+            with patch.object(Path,'unlink',side_effect=OSError('injected')):
+                with self.assertRaises(OSError):purge(p,0,stop,confirm=True)
+            p=PackedStore(Vault(d))
+            self.assertTrue(q.exists())
+            with self.assertRaises(ValueError):purge(p,0,stop,confirm=True)
+            prepare(p,0,stop)
+            self.assertTrue(purge(p,0,stop,confirm=True)['deleted'])
+
+    def test_failure_after_unlink_blocks_intent(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            p=PackedStore(Vault(d));h=H(b'abc');p.put(h,b'abc')
+            stop=threading.Event();compact(p,0,stop);q=retire(p,0,stop)
+            prepare(p,0,stop)
+            with patch('pack_reclamation.sync_directory',side_effect=OSError('injected')):
+                with self.assertRaises(OSError):purge(p,0,stop,confirm=True)
+            p=PackedStore(Vault(d))
+            self.assertFalse(q.exists());self.assertTrue(p.occupied(0))
+            self.assertEqual(p.get(h),b'abc')
+            with p.v.conn() as c:
+                self.assertEqual(c.execute('SELECT status FROM pack_purge_intent WHERE pack=0').fetchone()[0],'blocked')
