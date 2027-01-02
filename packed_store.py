@@ -58,9 +58,15 @@ class PackedStore:
         # Caller holds packs.lock and supplies a current index row.
         if not 0<size<=MAX_SEGMENT or offset<HEADER.size:raise ValueError('index')
         with self.path(n).open('rb') as f:
-            f.seek(offset-HEADER.size)
-            header=f.read(HEADER.size);b=f.read(size)
-        if header!=HEADER.pack(bytes.fromhex(h),size) or len(b)!=size or hashlib.sha256(b).hexdigest()!=h:raise ValueError('corrupt packed segment')
+            return self.read_frame(f,h,offset,size)
+    @staticmethod
+    def read_frame(f,h,offset,size):
+        if not 0<size<=MAX_SEGMENT or offset<HEADER.size:raise ValueError('index')
+        f.seek(offset-HEADER.size)
+        frame=f.read(HEADER.size+size)
+        if len(frame)!=HEADER.size+size or frame[:HEADER.size]!=HEADER.pack(bytes.fromhex(h),size):raise ValueError('corrupt packed frame')
+        b=frame[HEADER.size:]
+        if hashlib.sha256(b).hexdigest()!=h:raise ValueError('corrupt packed segment')
         return b
     def put(self,h,b):
         if not 0<len(b)<=MAX_SEGMENT or hashlib.sha256(b).hexdigest()!=h:raise ValueError('segment')
