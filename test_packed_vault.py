@@ -34,3 +34,27 @@ class PackedVaultTests(unittest.TestCase):
             v=PackedVault(d,3)
             with self.assertRaises(ValueError):v.put(H(b'abc'),b'abc')
             self.assertEqual(v.inventory()['held'],{})
+
+    def test_mode_and_journal(self):
+        from chunk_inventory import refresh,page
+        from placement import inventory
+        with tempfile.TemporaryDirectory() as d:
+            v=PackedVault(d);h=H(b'abc');v.put(h,b'abc')
+            with self.assertRaises(ValueError):Vault(d)
+            self.assertEqual(inventory(v)['held'],{h:3})
+            self.assertEqual(refresh(v)['held'],{h:3})
+            self.assertEqual(page(v)['rows'][0][1:],[h,3])
+            from packed_store import HEADER
+            with v.backend.store.path(0).open('r+b') as f:
+                f.seek(HEADER.size);f.write(b'bad')
+            self.assertEqual(refresh(v)['held'],{})
+            self.assertEqual(page(v)['rows'][-1][1:],[h,0])
+    def test_batch_rejected_before_publication(self):
+        from packed_store import HEADER
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);v=PackedVault(root/'node',1024**2+HEADER.size)
+            src=root/'game';src.write_bytes(b'a'*(1024**2)+b'b')
+            game=dict(title='Demo',platform='Test',region='World',revision='1')
+            with self.assertRaises(ValueError):v.add(src,game,'authorized',False)
+            self.assertEqual(v.inventory()['physical'],0)
+            self.assertEqual(v.records(),[])
