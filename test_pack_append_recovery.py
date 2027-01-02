@@ -10,7 +10,6 @@ class AppendRecoveryTests(unittest.TestCase):
             v=PackedVault(d);h=H(b'abc')
             with patch('packed_store.sync_directory',side_effect=OSError('injected')):
                 with self.assertRaises(OSError):v.put(h,b'abc')
-            v=PackedVault(d)
             rows=inspect(v.backend.store)
             self.assertEqual(len(rows),1)
             self.assertEqual(rows[0]['status'],'recoverable')
@@ -26,7 +25,7 @@ class AppendRecoveryTests(unittest.TestCase):
             with patch('packed_store.sync_directory',side_effect=OSError('injected')):
                 with self.assertRaises(OSError):v.put(h,b'abc')
             v=PackedVault(d)
-            self.assertEqual(reconcile(v.backend.store)['recovered'],1)
+            self.assertEqual(v.backend.store.append_recovery['recovered'],1)
             self.assertEqual(v.get(h),b'abc')
             self.assertEqual(inspect(v.backend.store),[])
             self.assertEqual(reconcile(v.backend.store)['recovered'],0)
@@ -39,5 +38,6 @@ class AppendRecoveryTests(unittest.TestCase):
                 with self.assertRaises(OSError):v.put(h,b'abc')
             with v.backend.store.path(0).open('r+b') as f:
                 f.seek(HEADER.size);f.write(b'bad')
-            self.assertEqual(reconcile(v.backend.store)['blocked'],1)
+            v=PackedVault(d)
+            self.assertEqual(v.backend.store.append_recovery['blocked'],1)
             self.assertEqual(len(inspect(v.backend.store)),1)
