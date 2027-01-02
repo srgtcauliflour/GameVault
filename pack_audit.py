@@ -12,8 +12,9 @@ def step(store,stop,budget=64):
         if not rows:
             c.execute("INSERT OR REPLACE INTO pack_audit_cursor VALUES (1,'')")
     result=dict(checked=0,corrupt=0,busy=False)
+    deadline=time.monotonic()+1.0
     for (h,) in rows:
-        if stop.is_set():break
+        if stop.is_set() or time.monotonic()>=deadline:break
         try:
             with storage_lock(store.v.root/'packs.lock',timeout=.1):
                 try:store._get_locked(h);status='verified'
