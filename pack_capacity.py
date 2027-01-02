@@ -2,11 +2,15 @@
 import re,time
 from packed_store import HEADER
 from locking import storage_lock
-def measure(store,c):
+def physical_usage(store):
     physical=0;files=0
     for p in store.root.iterdir():
         if re.fullmatch(r'[0-9a-f]{16}\.(pack|retired)',p.name):
             physical+=p.stat().st_size;files+=1
+    return physical,files
+
+def measure(store,c):
+    physical,files=physical_usage(store)
     count,logical=c.execute('SELECT count(*),coalesce(sum(size),0) FROM packed_segments').fetchone()
     framed=logical+count*HEADER.size
     c.execute('CREATE TABLE IF NOT EXISTS pack_capacity(slot INTEGER PRIMARY KEY,physical INTEGER,logical INTEGER,records INTEGER,files INTEGER,checked INTEGER)')
@@ -16,8 +20,8 @@ def inspect(store):
     with storage_lock(store.v.root/'packs.lock'):
         with store.v.conn() as c:return measure(store,c)
 def admit(store,c,size):
-    stats=measure(store,c)
-    if stats['physical']+HEADER.size+size>store.v.quota:raise ValueError('packed quota exceeded')
+    physical,_=physical_usage(store)
+    if physical+HEADER.size+size>store.v.quota:raise ValueError('packed quota exceeded')
 def candidates(store):
     """Report only. Unindexed bytes may contain recoverable unique data."""
     with storage_lock(store.v.root/'packs.lock'):
