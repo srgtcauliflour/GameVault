@@ -3,7 +3,7 @@ from vault import Vault,H
 from packed_store import PackedStore,HEADER
 from pack_compaction import compact
 from pack_retirement import retire
-from pack_reclamation import preflight,prepare
+from pack_reclamation import preflight,prepare,purge
 
 class ReclamationTests(unittest.TestCase):
     def test_preflight_and_corruption(self):
@@ -49,3 +49,24 @@ class ReclamationTests(unittest.TestCase):
             self.assertFalse(p.path(0).exists())
             self.assertEqual(p.get(h),b'abc')
             self.assertTrue(marker.exists())
+
+    def test_explicit_purge(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=PackedStore(Vault(d));h=H(b'abc');p.put(h,b'abc')
+            stop=threading.Event();compact(p,0,stop);q=retire(p,0,stop)
+            prepare(p,0,stop)
+            with self.assertRaises(ValueError):purge(p,0,stop)
+            result=purge(p,0,stop,confirm=True)
+            self.assertTrue(result['deleted']);self.assertFalse(q.exists())
+            self.assertEqual(result['capacity']['physical'],HEADER.size+3)
+            self.assertTrue(p.occupied(0));self.assertEqual(p.get(h),b'abc')
+
+    def test_purge_rechecks_corruption(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=PackedStore(Vault(d));h=H(b'abc');p.put(h,b'abc')
+            stop=threading.Event();target=compact(p,0,stop)['target'];q=retire(p,0,stop)
+            prepare(p,0,stop)
+            with p.path(target).open('r+b') as f:
+                f.seek(HEADER.size);f.write(b'bad')
+            with self.assertRaises(ValueError):purge(p,0,stop,confirm=True)
+            self.assertTrue(q.exists())
