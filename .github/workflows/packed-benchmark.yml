@@ -16,3 +16,5 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python benchmark_packed.py --count 256 --size 262144
       - run: python benchmark_packed.py --count 1024 --size 262144
+
+      - run: python benchmark_packed.py --count 4096 --size 262144
