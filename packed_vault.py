@@ -6,6 +6,7 @@ from locking import storage_lock
 from pack_capacity import measure
 
 class PackedVault(Vault):
+    storage_mode='packed'
     def __init__(self,root,quota=10*1024**3):
         super().__init__(root,quota)
         if any(self.chunks.iterdir()):raise ValueError('packed-only root must not contain loose data')
@@ -14,9 +15,15 @@ class PackedVault(Vault):
         if not valid_hash(h):raise ValueError('invalid hash')
         return self.backend.get(h)
     def put(self,h,b):
-        self.backend.put(h,b)
+        with storage_lock(self.root/'storage.lock'):
+            self._put_locked(h,b)
     def _put_locked(self,h,b):
-        self.put(h,b)
+        self.backend.put(h,b)
+    def _admit_staged(self,staged):
+        from pack_capacity import inspect
+        used=inspect(self.backend.store)['physical']
+        extra=sum(p.stat().st_size+HEADER.size for p in staged.iterdir())
+        if used+extra>self.quota:raise ValueError('packed batch quota exceeded')
     def inventory(self):
         store=self.backend.store
         with storage_lock(self.root/'packs.lock'):
