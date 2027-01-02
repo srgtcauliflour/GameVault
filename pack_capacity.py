@@ -19,9 +19,15 @@ def measure(store,c):
 def inspect(store):
     with storage_lock(store.v.root/'packs.lock'):
         with store.v.conn() as c:return measure(store,c)
-def admit(store,c,size):
+def admit_bytes(store,required):
+    # All physical writers must hold packs.lock throughout admission and writing.
+    if type(required) is not int or required<0:raise ValueError('required bytes')
     physical,_=physical_usage(store)
-    if physical+HEADER.size+size>store.v.quota:raise ValueError('packed quota exceeded')
+    if physical+required>store.v.quota:raise ValueError('packed quota exceeded')
+    return physical
+
+def admit(store,c,size):
+    admit_bytes(store,HEADER.size+size)
 def candidates(store):
     """Report only. Unindexed bytes may contain recoverable unique data."""
     with storage_lock(store.v.root/'packs.lock'):
