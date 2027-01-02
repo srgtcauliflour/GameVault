@@ -13,7 +13,10 @@ def refresh(v,budget=None):
     from placement import identity
     from storage_audit import scan
     with storage_lock(v.root/'storage.lock'):
-        held,used=scan(v,budget=budget)
+        packed=getattr(v,'storage_mode','loose')=='packed'
+        if packed:
+            inv=v.inventory();held,used=inv['held'],inv['physical']
+        else:held,used=scan(v,budget=budget)
         snapshot=dict(id=identity(v),free=max(0,v.quota-used),held=held)
         with v.conn() as c:
             c.execute('BEGIN IMMEDIATE');init(c)
@@ -32,7 +35,8 @@ def refresh(v,budget=None):
             import time
             c.execute('INSERT OR REPLACE INTO capacity_state VALUES (1,?,?,0)',(used,int(time.time())))
             c.execute('CREATE TABLE IF NOT EXISTS inventory_freshness(slot INTEGER PRIMARY KEY,scanned INTEGER NOT NULL,oldest INTEGER NOT NULL,verified INTEGER NOT NULL)')
-            oldest,count=c.execute('SELECT coalesce(min(verified),0),count(*) FROM storage_audit').fetchone()
+            if packed:oldest,count=int(time.time()),len(held)
+            else:oldest,count=c.execute('SELECT coalesce(min(verified),0),count(*) FROM storage_audit').fetchone()
             import time
             c.execute('INSERT OR REPLACE INTO inventory_freshness VALUES (1,?,?,?)',(int(time.time()),oldest,count))
         return snapshot
@@ -92,6 +96,7 @@ def record_put(v,h,p,size,finish_reservation=False):
 
 def snapshot(v,max_age=60):
     """Use write-through index between bounded-age full reconciliations."""
+    if getattr(v,'storage_mode','loose')=='packed':return refresh(v,budget=0)
     import time
     from placement import identity
     from locking import storage_lock
