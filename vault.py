@@ -9,10 +9,21 @@ def canonical(x):return json.dumps(x,sort_keys=True,separators=(',',':'),ensure_
 def digest(x):return H(canonical(x))
 def valid_hash(x):return isinstance(x,str) and len(x)==64 and all(c in '0123456789abcdef' for c in x)
 class Vault:
+ storage_mode='loose'
  def __init__(self,root,quota=10*1024**3):
   from chunk_store import ChunkStore
   self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True);self.chunks=ChunkStore(self.root/'chunks');self.quota=quota;self.db=self.root/'ledger.sqlite'
-  with self.conn() as c:c.execute('CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, body TEXT NOT NULL)')
+  from locking import storage_lock
+  with storage_lock(self.root/'storage.lock'):
+   with self.conn() as c:
+    c.execute('BEGIN IMMEDIATE')
+    c.execute('CREATE TABLE IF NOT EXISTS storage_mode(slot INTEGER PRIMARY KEY,mode TEXT NOT NULL)')
+    row=c.execute('SELECT mode FROM storage_mode WHERE slot=1').fetchone()
+    if row and row[0]!=self.storage_mode:raise ValueError('storage mode mismatch')
+    if self.storage_mode=='packed' and any(self.chunks.iterdir()):raise ValueError('loose data present')
+    if self.storage_mode=='loose' and (self.root/'packs').exists() and not row:raise ValueError('unclassified packed root')
+    c.execute('INSERT OR IGNORE INTO storage_mode VALUES (1,?)',(self.storage_mode,))
+    c.execute('CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, body TEXT NOT NULL)')
  @contextmanager
  def conn(self):
   c=sqlite3.connect(self.db,timeout=30)
@@ -117,11 +128,13 @@ class Vault:
    segments(r)
    from locking import storage_lock
    with storage_lock(self.root/'storage.lock'):
-    used=sum(p.stat().st_size for p in self.chunks.iterdir() if valid_hash(p.name))
-    extra=sum(p.stat().st_size-((self.chunks/p.name).stat().st_size if (self.chunks/p.name).exists() else 0) for p in staged.iterdir())
-    if used+extra>self.quota:raise ValueError('quota exceeded')
+    self._admit_staged(staged)
     for p in staged.iterdir():self._put_locked(p.name,p.read_bytes())
     self.accept(r);return r
+ def _admit_staged(self,staged):
+  used=sum(p.stat().st_size for p in self.chunks.iterdir() if valid_hash(p.name))
+  extra=sum(p.stat().st_size-((self.chunks/p.name).stat().st_size if (self.chunks/p.name).exists() else 0) for p in staged.iterdir())
+  if used+extra>self.quota:raise ValueError('quota exceeded')
  def restore(self,r,path):
   sha=hashlib.sha256();size=0;tmp=Path(str(path)+'.partial')
   try:
