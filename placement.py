@@ -11,6 +11,9 @@ def identity(vault):
         return c.execute("SELECT id FROM identity WHERE slot=1").fetchone()[0]
 
 def inventory(vault):
+    if getattr(vault,'storage_mode','loose')=='packed':
+        inv=vault.inventory()
+        return dict(id=identity(vault),free=inv['free'],held=inv['held'])
     from vault import valid_hash
     held={}
     used=0
