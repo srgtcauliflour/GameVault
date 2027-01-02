@@ -6,6 +6,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa,ed25519
 from cryptography.x509.oid import NameOID
 from vault import Vault,canonical,server,CHUNK
 from auth import key
+from packed_vault import PackedVault
 from version_negotiation import remember,VERSION
 from version_policy import DOMAIN
 from transfer_client import TransferClient
@@ -13,8 +14,14 @@ def fingerprint(v):
     return hashlib.sha256(key(v).public_key().public_bytes(serialization.Encoding.Raw,serialization.PublicFormat.Raw)).hexdigest()
 class TLSRecoveryTests(unittest.TestCase):
     def test_real_tls_restart(self):
+        self.exercise(Vault,Vault)
+    def test_loose_to_packed_tls(self):
+        self.exercise(Vault,PackedVault)
+    def test_packed_to_loose_tls(self):
+        self.exercise(PackedVault,Vault)
+    def exercise(self,source_type,target_type):
         with tempfile.TemporaryDirectory() as d:
-            p=Path(d);source=Vault(p/'source');target=Vault(p/'target')
+            p=Path(d);source=source_type(p/'source');target=target_type(p/'target')
             src=p/'rom';src.write_bytes(b'a'*CHUNK+b'b'*CHUNK)
             r=source.add(src,dict(title='Demo',platform='Test',region='Unknown',revision='Unknown'),'authorized',content_defined=False)
             target.accept(r)
@@ -39,7 +46,7 @@ class TLSRecoveryTests(unittest.TestCase):
                     with TransferClient(target,url,fingerprint(source),r['id'],trust) as c:
                         target.put(a,c.chunk(a,CHUNK))
                         with self.assertRaises(urllib.error.HTTPError):c.chunk('0'*64,CHUNK)
-                    target=Vault(target.root)
+                    target=target_type(target.root)
                     from transfer_sessions import checkpoint
                     self.assertEqual(checkpoint(target,r)['missing_segments'],1)
                     with TransferClient(target,url,fingerprint(source),r['id'],trust) as c:target.put(b,c.chunk(b,CHUNK))
