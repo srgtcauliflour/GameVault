@@ -62,6 +62,10 @@ def advertise(v,nonce):
     from chunk_inventory import init as journal_init
     from vault import valid_hash
     if not valid_nonce(nonce):raise ValueError('nonce')
+    packed=getattr(v,'storage_mode','loose')=='packed'
+    if packed:
+        from chunk_inventory import refresh
+        inv=refresh(v)
     k=key(v)
     with v.conn() as c:
         c.execute('BEGIN IMMEDIATE');journal_init(c)
@@ -69,7 +73,7 @@ def advertise(v,nonce):
         tip=c.execute('SELECT coalesce(max(seq),0) FROM chunk_changes').fetchone()[0]
         c.execute('CREATE TABLE IF NOT EXISTS inventory_freshness(slot INTEGER PRIMARY KEY,scanned INTEGER NOT NULL,oldest INTEGER NOT NULL,verified INTEGER NOT NULL)')
         freshness=c.execute('SELECT scanned,oldest,verified FROM inventory_freshness WHERE slot=1').fetchone() or (0,0,0)
-    used=sum(p.stat().st_size for p in v.chunks.iterdir() if valid_hash(p.name))
+    used=v.quota-inv['free'] if packed else sum(p.stat().st_size for p in v.chunks.iterdir() if valid_hash(p.name))
     body=dict(nonce=nonce,public_key=k.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw).hex(),id=identity(v),free=max(0,v.quota-used),epoch=epoch,tip=tip,freshness=list(freshness))
     return dict(body,signature=k.sign(META_DOMAIN+canonical(body)).hex())
 def verify_meta(p,nonce,pin):
