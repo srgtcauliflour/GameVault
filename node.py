@@ -8,6 +8,7 @@ from discovery import Discovery
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--root',default='data');p.add_argument('--quota',type=int,default=10*1024**3)
+    p.add_argument('--packed',action='store_true',help='Experimental packed-only storage; use a dedicated root')
     p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=8080)
     p.add_argument('--contribution-gate',action='store_true',help='Require local contribution for local game downloads')
     p.add_argument('--populate',action='store_true',help='Populate local contribution from reachable peers')
@@ -51,7 +52,10 @@ def main():
     if (a.audit_budget is not None and not 1<=a.audit_budget<=4096) or not 0<a.audit_interval<=86400:p.error('invalid audit settings')
     from claim_sync import ClaimSync
     claim_sync=ClaimSync()
-    v=Vault(a.root,a.quota)
+    if a.packed:
+        from packed_vault import PackedVault
+        v=PackedVault(a.root,a.quota)
+    else:v=Vault(a.root,a.quota)
     release_keys=None
     if a.release_keys:
         from vault import valid_hash
@@ -72,7 +76,7 @@ def main():
         endpoint(a.advertise)
     with ExitStack() as stack:
         from audit_worker import AuditWorker
-        auditor=stack.enter_context(AuditWorker(v,a.audit_interval,a.audit_budget))
+        auditor=stack.enter_context(v.backend.audit_worker(a.audit_interval,a.audit_budget or 64) if a.packed else AuditWorker(v,a.audit_interval,a.audit_budget))
         s=stack.enter_context(server(v,a.host,a.port,pins=pins,mirrors=mirrors,max_download=a.max_download,download_budget=a.download_budget,concurrency=a.download_concurrency,health_state=health_state,contribution_gate=a.contribution_gate,release_keys=release_keys,enforce_version=a.enforce_version))
         if a.tls_cert:
             ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.minimum_version=ssl.TLSVersion.TLSv1_2
