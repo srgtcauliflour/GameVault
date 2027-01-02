@@ -35,6 +35,7 @@ def prepare(store,n,stop):
     with storage_lock(store.v.root/'packs.lock'):
         result=_preflight_locked(store,n,stop)
         if stop.is_set():raise InterruptedError('prepare cancelled')
+        store.reserve_id(n)
         with store.v.conn() as c:
             c.execute('BEGIN IMMEDIATE')
             c.execute('CREATE TABLE IF NOT EXISTS pack_purge_intent(pack INTEGER PRIMARY KEY,bytes INTEGER NOT NULL,created INTEGER NOT NULL,status TEXT NOT NULL)')
