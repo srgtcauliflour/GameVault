@@ -1,6 +1,6 @@
-"""Read-only reclamation preflight. Never removes preservation files."""
+"""Experimental explicit reclamation; never scheduled automatically."""
 import hashlib,time
-from packed_store import HEADER,MAX_SEGMENT
+from packed_store import HEADER,MAX_SEGMENT,sync_directory
 from locking import storage_lock
 
 def preflight(store,n,stop):
@@ -50,8 +50,31 @@ def reconcile_intents(store,budget=256):
     with storage_lock(store.v.root/'packs.lock'):
         with store.v.conn() as c:
             c.execute('CREATE TABLE IF NOT EXISTS pack_purge_intent(pack INTEGER PRIMARY KEY,bytes INTEGER NOT NULL,created INTEGER NOT NULL,status TEXT NOT NULL)')
-            rows=c.execute("SELECT pack FROM pack_purge_intent WHERE status='prepared' ORDER BY pack LIMIT ?",(budget,)).fetchall()
+            rows=c.execute("SELECT pack FROM pack_purge_intent WHERE status IN ('prepared','deleting') ORDER BY pack LIMIT ?",(budget,)).fetchall()
             for (n,) in rows:
                 status='recheck' if store.path(n).with_suffix('.retired').is_file() and not store.path(n).exists() else 'blocked'
                 c.execute('UPDATE pack_purge_intent SET status=? WHERE pack=?',(status,n))
             return len(rows)
+
+def purge(store,n,stop,*,confirm=False):
+    """Explicit experimental deletion; reverify under the same lock as unlink."""
+    if confirm is not True:raise ValueError('explicit confirmation required')
+    if type(n) is not int or not 0<=n<2**63-1:raise ValueError('pack id')
+    with storage_lock(store.v.root/'packs.lock'):
+        result=_preflight_locked(store,n,stop)
+        q=store.path(n).with_suffix('.retired')
+        with store.v.conn() as c:
+            c.execute('BEGIN IMMEDIATE')
+            row=c.execute('SELECT bytes,status FROM pack_purge_intent WHERE pack=?',(n,)).fetchone()
+            if row!=(result['reclaimable_bytes'],'prepared'):raise ValueError('fresh preparation required')
+            if not store.tombstone(n).is_file() or store.tombstone(n).is_symlink():raise ValueError('reservation missing')
+            if stop.is_set():raise InterruptedError('purge cancelled')
+            c.execute("UPDATE pack_purge_intent SET status='deleting' WHERE pack=?",(n,))
+        q.unlink()
+        durable=sync_directory(store.root)
+        with store.v.conn() as c:
+            c.execute("UPDATE pack_purge_intent SET status='deleted' WHERE pack=?",(n,))
+            c.execute("UPDATE pack_retirement SET status='deleted' WHERE pack=?",(n,))
+            from pack_capacity import measure
+            capacity=measure(store,c)
+        return dict(result,deleted=True,directory_synced=durable,capacity=capacity)
