@@ -22,6 +22,8 @@ class PackedStore:
         self.recovery=reconcile(self)
         from pack_reclamation import reconcile_intents
         self.purge_recovery=reconcile_intents(self)
+        from pack_append_recovery import reconcile as reconcile_appends
+        self.append_recovery=reconcile_appends(self,budget=128)
     def allocate(self,c,start=0):
         c.execute('CREATE TABLE IF NOT EXISTS pack_sequence(slot INTEGER PRIMARY KEY,next INTEGER NOT NULL)')
         row=c.execute('SELECT next FROM pack_sequence WHERE slot=1').fetchone()
