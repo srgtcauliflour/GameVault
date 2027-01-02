@@ -29,10 +29,10 @@ class PackedVault(Vault):
         with storage_lock(self.root/'packs.lock'):
             with self.conn() as c:
                 stats=measure(store,c)
-                rows=c.execute('SELECT hash,size FROM packed_segments').fetchall()
+                rows=c.execute('SELECT hash,pack,offset,size FROM packed_segments ORDER BY pack,offset').fetchall()
             held={}
-            for h,size in rows:
+            for h,n,offset,size in rows:
                 try:
-                    if len(store._get_locked(h))==size:held[h]=size
+                    if len(store.read_indexed(h,n,offset,size))==size:held[h]=size
                 except (OSError,ValueError):pass
             return dict(held=held,free=max(0,self.quota-stats['physical']),physical=stats['physical'])
