@@ -2,7 +2,7 @@
 import hashlib,os
 from packed_store import HEADER,MAX_SEGMENT,sync_directory
 from locking import storage_lock
-from pack_capacity import measure
+from pack_capacity import admit_bytes
 
 def compact(store,n,stop):
     if type(n) is not int or not 0<=n<2**63-1:raise ValueError('pack id')
@@ -10,8 +10,7 @@ def compact(store,n,stop):
         source=store.path(n)
         with store.v.conn() as c:
             c.execute('BEGIN IMMEDIATE')
-            stats=measure(store,c)
-            if stats['physical']+source.stat().st_size>store.v.quota:raise ValueError('compaction headroom')
+            admit_bytes(store,source.stat().st_size)
             target=store.allocate(c,n+1)
             dest=store.path(target)
             rows={}
