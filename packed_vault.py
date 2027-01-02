@@ -21,10 +21,9 @@ class PackedVault(Vault):
     def _put_locked(self,h,b):
         self.backend.put(h,b)
     def _admit_staged(self,staged):
-        from pack_capacity import inspect
-        used=inspect(self.backend.store)['physical']
-        extra=sum(p.stat().st_size+HEADER.size for p in staged.iterdir())
-        if used+extra>self.quota:raise ValueError('packed batch quota exceeded')
+        from pack_reservation import preflight
+        with storage_lock(self.root/'packs.lock'):
+            preflight(self.backend.store,(p.stat().st_size for p in staged.iterdir()))
     def inventory(self,cache_age=0):
         if type(cache_age) is not int or not 0<=cache_age<=60:raise ValueError('cache age')
         store=self.backend.store
