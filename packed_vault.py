@@ -1,4 +1,5 @@
 """Isolated experimental packed-only Vault for local integration tests."""
+import time
 from vault import Vault,valid_hash
 from packed_backend import PackedBackend
 from packed_store import HEADER
@@ -24,15 +25,33 @@ class PackedVault(Vault):
         used=inspect(self.backend.store)['physical']
         extra=sum(p.stat().st_size+HEADER.size for p in staged.iterdir())
         if used+extra>self.quota:raise ValueError('packed batch quota exceeded')
-    def inventory(self):
+    def inventory(self,cache_age=0):
+        if type(cache_age) is not int or not 0<=cache_age<=60:raise ValueError('cache age')
         store=self.backend.store
         with storage_lock(self.root/'packs.lock'):
             with self.conn() as c:
                 stats=measure(store,c)
                 rows=c.execute('SELECT hash,pack,offset,size FROM packed_segments ORDER BY pack,offset').fetchall()
-            held={}
-            for h,n,offset,size in rows:
+            held={};now=time.monotonic();previous=getattr(self,'_verified_packs',{});current={}
+            from itertools import groupby
+            for n,group in groupby(rows,key=lambda row:row[1]):
+                entries=tuple(group)
                 try:
-                    if len(store.read_indexed(h,n,offset,size))==size:held[h]=size
-                except (OSError,ValueError):pass
+                    st=store.path(n).stat()
+                    stamp=(st.st_size,st.st_mtime_ns,st.st_ctime_ns,st.st_ino,st.st_dev)
+                except OSError:continue
+                old=previous.get(n)
+                if cache_age and old and old[0]==stamp and old[1]==entries and now-old[2]<cache_age:
+                    current[n]=old;held.update(old[3]);continue
+                verified={}
+                for h,_,offset,size in entries:
+                    try:
+                        if len(store.read_indexed(h,n,offset,size))==size:verified[h]=size
+                    except (OSError,ValueError):pass
+                try:
+                    st=store.path(n).stat()
+                    if stamp!=(st.st_size,st.st_mtime_ns,st.st_ctime_ns,st.st_ino,st.st_dev):continue
+                except OSError:continue
+                current[n]=(stamp,entries,now,verified);held.update(verified)
+            self._verified_packs=current
             return dict(held=held,free=max(0,self.quota-stats['physical']),physical=stats['physical'])
