@@ -84,10 +84,16 @@ class PackedStore:
                 end=c.execute('SELECT coalesce(max(offset+size),0) FROM packed_segments WHERE pack=?',(n,)).fetchone()[0]
                 actual=p.stat().st_size if p.exists() else 0
                 reserved=c.execute('SELECT 1 FROM pack_purge_intent WHERE pack=?',(n,)).fetchone()
-                if reserved or self.reserved(n) or p.with_suffix('.retired').exists() or actual!=end or actual+HEADER.size+len(b)>self.limit:
+                c.execute('CREATE TABLE IF NOT EXISTS pack_append_intent(pack INTEGER PRIMARY KEY,offset INTEGER NOT NULL,hash TEXT NOT NULL,size INTEGER NOT NULL)')
+                pending=c.execute('SELECT 1 FROM pack_append_intent WHERE pack=?',(n,)).fetchone()
+                if pending or reserved or self.reserved(n) or p.with_suffix('.retired').exists() or actual!=end or actual+HEADER.size+len(b)>self.limit:
                     n=self.allocate(c,n+1)
                     p=self.path(n);actual=0
+                c.execute('CREATE TABLE IF NOT EXISTS pack_append_intent(pack INTEGER PRIMARY KEY,offset INTEGER NOT NULL,hash TEXT NOT NULL,size INTEGER NOT NULL)')
+                c.execute('INSERT OR REPLACE INTO pack_append_intent VALUES (?,?,?,?)',(n,actual,h,len(b)))
+                c.commit()
                 with p.open('ab') as f:
                     f.write(HEADER.pack(bytes.fromhex(h),len(b)));f.write(b);f.flush();os.fsync(f.fileno())
                 sync_directory(self.root)
                 c.execute('INSERT OR REPLACE INTO packed_segments VALUES (?,?,?,?)',(h,n,actual+HEADER.size,len(b)))
+                c.execute('DELETE FROM pack_append_intent WHERE pack=?',(n,))
