@@ -19,6 +19,8 @@ class PackedStore:
             c.execute('CREATE TABLE IF NOT EXISTS packed_segments(hash TEXT PRIMARY KEY,pack INTEGER NOT NULL,offset INTEGER NOT NULL,size INTEGER NOT NULL)')
         from pack_retirement import reconcile
         self.recovery=reconcile(self)
+        from pack_reclamation import reconcile_intents
+        self.purge_recovery=reconcile_intents(self)
     def allocate(self,c,start=0):
         c.execute('CREATE TABLE IF NOT EXISTS pack_sequence(slot INTEGER PRIMARY KEY,next INTEGER NOT NULL)')
         row=c.execute('SELECT next FROM pack_sequence WHERE slot=1').fetchone()
@@ -58,7 +60,8 @@ class PackedStore:
                 # Never append behind an unindexed tail after an interrupted write.
                 end=c.execute('SELECT coalesce(max(offset+size),0) FROM packed_segments WHERE pack=?',(n,)).fetchone()[0]
                 actual=p.stat().st_size if p.exists() else 0
-                if p.with_suffix('.retired').exists() or actual!=end or actual+HEADER.size+len(b)>self.limit:
+                reserved=c.execute('SELECT 1 FROM pack_purge_intent WHERE pack=?',(n,)).fetchone()
+                if reserved or p.with_suffix('.retired').exists() or actual!=end or actual+HEADER.size+len(b)>self.limit:
                     n=self.allocate(c,n+1)
                     p=self.path(n);actual=0
                 with p.open('ab') as f:
