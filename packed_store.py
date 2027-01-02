@@ -30,8 +30,22 @@ class PackedStore:
         c.execute('INSERT OR REPLACE INTO pack_sequence VALUES (1,?)',(n+1,))
         return n
     def path(self,n):return self.root/('%016x.pack'%n)
+    def tombstone(self,n):
+        return self.path(n).with_suffix('.reserved')
+    def reserved(self,n):
+        p=self.tombstone(n)
+        return p.exists() or p.is_symlink()
     def occupied(self,n):
-        return self.path(n).exists() or self.path(n).with_suffix('.retired').exists()
+        return self.reserved(n) or self.path(n).exists() or self.path(n).with_suffix('.retired').exists()
+    def reserve_id(self,n):
+        """Caller holds packs.lock. Marker presence alone reserves the ID."""
+        if type(n) is not int or not 0<=n<2**63-1:raise ValueError('pack id')
+        p=self.tombstone(n)
+        if not self.reserved(n):
+            with p.open('xb') as f:
+                f.write(b'GameVault reserved pack v1\n');f.flush();os.fsync(f.fileno())
+        sync_directory(self.root)
+        return p
     def get(self,h):
         with storage_lock(self.v.root/'packs.lock'):
             return self._get_locked(h)
@@ -61,7 +75,7 @@ class PackedStore:
                 end=c.execute('SELECT coalesce(max(offset+size),0) FROM packed_segments WHERE pack=?',(n,)).fetchone()[0]
                 actual=p.stat().st_size if p.exists() else 0
                 reserved=c.execute('SELECT 1 FROM pack_purge_intent WHERE pack=?',(n,)).fetchone()
-                if reserved or p.with_suffix('.retired').exists() or actual!=end or actual+HEADER.size+len(b)>self.limit:
+                if reserved or self.reserved(n) or p.with_suffix('.retired').exists() or actual!=end or actual+HEADER.size+len(b)>self.limit:
                     n=self.allocate(c,n+1)
                     p=self.path(n);actual=0
                 with p.open('ab') as f:
