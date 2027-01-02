@@ -29,9 +29,11 @@ class PackedVault(Vault):
         if type(cache_age) is not int or not 0<=cache_age<=60:raise ValueError('cache age')
         store=self.backend.store
         with storage_lock(self.root/'packs.lock'):
-            with self.conn() as c:
-                stats=measure(store,c)
-                rows=c.execute('SELECT hash,pack,offset,size FROM packed_segments ORDER BY pack,offset').fetchall()
+            with self.conn() as c:stats=measure(store,c)
+            return self._inventory_locked(store,stats,cache_age)
+    def _inventory_locked(self,store,stats,cache_age):
+        with self.conn() as c:
+            rows=c.execute('SELECT hash,pack,offset,size FROM packed_segments ORDER BY pack,offset')
             held={};now=time.monotonic();previous=getattr(self,'_verified_packs',{});current={}
             from itertools import groupby
             for n,group in groupby(rows,key=lambda row:row[1]):
@@ -52,6 +54,7 @@ class PackedVault(Vault):
                     st=store.path(n).stat()
                     if stamp!=(st.st_size,st.st_mtime_ns,st.st_ctime_ns,st.st_ino,st.st_dev):continue
                 except OSError:continue
-                current[n]=(stamp,entries,now,verified);held.update(verified)
+                if cache_age:current[n]=(stamp,entries,now,verified)
+                held.update(verified)
             self._verified_packs=current
             return dict(held=held,free=max(0,self.quota-stats['physical']),physical=stats['physical'])
