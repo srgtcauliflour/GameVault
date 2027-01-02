@@ -58,3 +58,18 @@ class PackedVaultTests(unittest.TestCase):
             with self.assertRaises(ValueError):v.add(src,game,'authorized',False)
             self.assertEqual(v.inventory()['physical'],0)
             self.assertEqual(v.records(),[])
+
+    def test_optional_inventory_cache(self):
+        from unittest.mock import patch
+        from packed_store import HEADER
+        with tempfile.TemporaryDirectory() as d:
+            v=PackedVault(d);h=H(b'abc');v.put(h,b'abc')
+            self.assertEqual(v.inventory(60)['held'],{h:3})
+            with patch.object(v.backend.store,'read_indexed',wraps=v.backend.store.read_indexed) as read:
+                self.assertEqual(v.inventory(60)['held'],{h:3})
+                read.assert_not_called()
+                self.assertEqual(v.inventory()['held'],{h:3})
+                self.assertEqual(read.call_count,1)
+            with v.backend.store.path(0).open('r+b') as f:
+                f.seek(HEADER.size);f.write(b'bad')
+            self.assertEqual(v.inventory(60)['held'],{})
