@@ -32,3 +32,20 @@ class ReclamationTests(unittest.TestCase):
             with p.v.conn() as c:
                 self.assertEqual(c.execute('SELECT status FROM pack_purge_intent WHERE pack=0').fetchone()[0],'recheck')
             self.assertTrue(q.exists());self.assertEqual(p.get(h),b'abc')
+
+    def test_reservation_without_database_state(self):
+        from locking import storage_lock
+        with tempfile.TemporaryDirectory() as d:
+            p=PackedStore(Vault(d))
+            with storage_lock(p.v.root/'packs.lock'):
+                marker=p.reserve_id(0)
+            self.assertTrue(marker.is_file())
+            with p.v.conn() as c:
+                c.execute('DROP TABLE IF EXISTS pack_sequence')
+                c.execute('DELETE FROM pack_purge_intent')
+            p=PackedStore(Vault(d))
+            self.assertTrue(p.occupied(0))
+            h=H(b'abc');p.put(h,b'abc')
+            self.assertFalse(p.path(0).exists())
+            self.assertEqual(p.get(h),b'abc')
+            self.assertTrue(marker.exists())
