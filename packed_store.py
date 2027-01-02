@@ -17,6 +17,7 @@ class PackedStore:
         self.v=v;self.limit=limit;self.root=v.root/'packs';self.root.mkdir(exist_ok=True)
         with v.conn() as c:
             c.execute('CREATE TABLE IF NOT EXISTS packed_segments(hash TEXT PRIMARY KEY,pack INTEGER NOT NULL,offset INTEGER NOT NULL,size INTEGER NOT NULL)')
+            c.execute('CREATE INDEX IF NOT EXISTS packed_segments_pack_end ON packed_segments(pack,offset+size)')
         from pack_retirement import reconcile
         self.recovery=reconcile(self)
         from pack_reclamation import reconcile_intents
@@ -52,7 +53,9 @@ class PackedStore:
     def _get_locked(self,h):
         with self.v.conn() as c:row=c.execute('SELECT pack,offset,size FROM packed_segments WHERE hash=?',(h,)).fetchone()
         if row is None:raise FileNotFoundError(h)
-        n,offset,size=row
+        return self.read_indexed(h,*row)
+    def read_indexed(self,h,n,offset,size):
+        # Caller holds packs.lock and supplies a current index row.
         if not 0<size<=MAX_SEGMENT or offset<HEADER.size:raise ValueError('index')
         with self.path(n).open('rb') as f:
             f.seek(offset-HEADER.size)
