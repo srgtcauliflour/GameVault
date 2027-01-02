@@ -1,11 +1,14 @@
 """Read-only reclamation preflight. Never removes preservation files."""
-import hashlib
+import hashlib,time
 from packed_store import HEADER,MAX_SEGMENT
 from locking import storage_lock
 
 def preflight(store,n,stop):
     if type(n) is not int or not 0<=n<2**63-1:raise ValueError('pack id')
     with storage_lock(store.v.root/'packs.lock'):
+        return _preflight_locked(store,n,stop)
+
+def _preflight_locked(store,n,stop):
         source=store.path(n);q=source.with_suffix('.retired')
         with store.v.conn() as c:
             row=c.execute('SELECT status FROM pack_retirement WHERE pack=?',(n,)).fetchone()
@@ -25,3 +28,29 @@ def preflight(store,n,stop):
                 if store._get_locked(raw.hex())!=b:raise ValueError('replacement mismatch')
                 count+=1;size+=HEADER.size+length
         return dict(pack=n,records=count,reclaimable_bytes=size,deleted=False)
+
+def prepare(store,n,stop):
+    """Persist a reservation and verified intent, but never unlink data."""
+    if type(n) is not int or not 0<=n<2**63-1:raise ValueError('pack id')
+    with storage_lock(store.v.root/'packs.lock'):
+        result=_preflight_locked(store,n,stop)
+        if stop.is_set():raise InterruptedError('prepare cancelled')
+        with store.v.conn() as c:
+            c.execute('BEGIN IMMEDIATE')
+            c.execute('CREATE TABLE IF NOT EXISTS pack_purge_intent(pack INTEGER PRIMARY KEY,bytes INTEGER NOT NULL,created INTEGER NOT NULL,status TEXT NOT NULL)')
+            c.execute("INSERT OR REPLACE INTO pack_purge_intent VALUES (?,?,?,'prepared')",(n,result['reclaimable_bytes'],int(time.time())))
+            c.execute('CREATE TABLE IF NOT EXISTS pack_sequence(slot INTEGER PRIMARY KEY,next INTEGER NOT NULL)')
+            c.execute('INSERT INTO pack_sequence VALUES (1,?) ON CONFLICT(slot) DO UPDATE SET next=max(next,excluded.next)',(n+1,))
+        return dict(result,prepared=True)
+
+def reconcile_intents(store,budget=256):
+    """Invalidate interrupted approvals; never resume deletion automatically."""
+    if type(budget) is not int or not 1<=budget<=4096:raise ValueError('budget')
+    with storage_lock(store.v.root/'packs.lock'):
+        with store.v.conn() as c:
+            c.execute('CREATE TABLE IF NOT EXISTS pack_purge_intent(pack INTEGER PRIMARY KEY,bytes INTEGER NOT NULL,created INTEGER NOT NULL,status TEXT NOT NULL)')
+            rows=c.execute("SELECT pack FROM pack_purge_intent WHERE status='prepared' ORDER BY pack LIMIT ?",(budget,)).fetchall()
+            for (n,) in rows:
+                status='recheck' if store.path(n).with_suffix('.retired').is_file() and not store.path(n).exists() else 'blocked'
+                c.execute('UPDATE pack_purge_intent SET status=? WHERE pack=?',(status,n))
+            return len(rows)
