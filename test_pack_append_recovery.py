@@ -18,3 +18,26 @@ class AppendRecoveryTests(unittest.TestCase):
             self.assertEqual(v.get(H(b'xyz')),b'xyz')
             self.assertEqual(inspect(v.backend.store),rows)
             self.assertEqual(v.backend.store.path(rows[0]['pack']).stat().st_size,39)
+
+    def test_reconcile_verified_frame(self):
+        from pack_append_recovery import reconcile
+        with tempfile.TemporaryDirectory() as d:
+            v=PackedVault(d);h=H(b'abc')
+            with patch('packed_store.sync_directory',side_effect=OSError('injected')):
+                with self.assertRaises(OSError):v.put(h,b'abc')
+            v=PackedVault(d)
+            self.assertEqual(reconcile(v.backend.store)['recovered'],1)
+            self.assertEqual(v.get(h),b'abc')
+            self.assertEqual(inspect(v.backend.store),[])
+            self.assertEqual(reconcile(v.backend.store)['recovered'],0)
+    def test_corrupt_frame_remains_blocked(self):
+        from pack_append_recovery import reconcile
+        from packed_store import HEADER
+        with tempfile.TemporaryDirectory() as d:
+            v=PackedVault(d);h=H(b'abc')
+            with patch('packed_store.sync_directory',side_effect=OSError('injected')):
+                with self.assertRaises(OSError):v.put(h,b'abc')
+            with v.backend.store.path(0).open('r+b') as f:
+                f.seek(HEADER.size);f.write(b'bad')
+            self.assertEqual(reconcile(v.backend.store)['blocked'],1)
+            self.assertEqual(len(inspect(v.backend.store)),1)
