@@ -26,7 +26,8 @@ class PackedStore:
         c.execute('CREATE TABLE IF NOT EXISTS pack_sequence(slot INTEGER PRIMARY KEY,next INTEGER NOT NULL)')
         row=c.execute('SELECT next FROM pack_sequence WHERE slot=1').fetchone()
         n=max(start,row[0] if row else 0)
-        while self.occupied(n):n+=1
+        c.execute('CREATE TABLE IF NOT EXISTS pack_append_intent(pack INTEGER PRIMARY KEY,offset INTEGER NOT NULL,hash TEXT NOT NULL,size INTEGER NOT NULL)')
+        while self.occupied(n) or c.execute('SELECT 1 FROM pack_append_intent WHERE pack=?',(n,)).fetchone():n+=1
         if n>=2**63-1:raise ValueError('pack identifiers exhausted')
         c.execute('INSERT OR REPLACE INTO pack_sequence VALUES (1,?)',(n+1,))
         return n
